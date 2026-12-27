@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import math
+import os
+
+from dotenv import load_dotenv
 
 from app.db import SessionLocal
-from app.db_models import Farm
+from app.db_models import Farm, User
+from app.security import UNUSABLE_PASSWORD, hash_password, verify_password
+
+load_dotenv()
 
 
 def _corners(lat: float, lon: float, size_ha: float) -> dict:
@@ -102,6 +108,47 @@ def seed_initial_farms() -> None:
             return
         for f in SEED_FARMS:
             db.add(Farm(**f))
+        db.commit()
+    finally:
+        db.close()
+
+
+DEMO_USERNAME = "demo"
+DEMO_EMAIL = "demo@aquafield.example"
+
+
+def seed_demo_user() -> None:
+    """
+    Make sure the demo user exists and owns every farm that has no owner
+    (the seed farms, plus farms left over from the old Java accounts).
+
+    The demo password comes from DEMO_USER_PASSWORD. If it's not set, the
+    account exists but nobody can log in to it.
+    """
+    password = os.getenv("DEMO_USER_PASSWORD") or ""
+    db = SessionLocal()
+    try:
+        demo = db.query(User).filter(User.username == DEMO_USERNAME).first()
+        if demo is None:
+            demo = User(
+                first_name="Demo",
+                last_name="Farmer",
+                email=DEMO_EMAIL,
+                username=DEMO_USERNAME,
+                password_hash=hash_password(password) if password else UNUSABLE_PASSWORD,
+            )
+            db.add(demo)
+            db.flush()
+        elif password and not verify_password(password, demo.password_hash):
+            # DEMO_USER_PASSWORD was set or changed since last start
+            demo.password_hash = hash_password(password)
+        elif not password and demo.password_hash != UNUSABLE_PASSWORD:
+            # DEMO_USER_PASSWORD was removed: lock the account again
+            demo.password_hash = UNUSABLE_PASSWORD
+
+        db.query(Farm).filter(Farm.user_id.is_(None)).update(
+            {Farm.user_id: demo.id}, synchronize_session=False
+        )
         db.commit()
     finally:
         db.close()

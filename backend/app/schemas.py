@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class FarmBase(BaseModel):
@@ -35,11 +35,13 @@ class FarmBase(BaseModel):
 
 
 class FarmCreate(FarmBase):
-    pass
+    # Filled in by the server from the logged-in user; ignored if sent.
+    owner_name: Optional[str] = None
 
 
 class FarmRead(FarmBase):
     id: str
+    user_id: Optional[str] = None
     created_at: datetime
 
 
@@ -86,3 +88,61 @@ class RefreshResponse(BaseModel):
     refreshed_farms: int
     new_readings: int
     new_alerts: int
+
+
+# ---------- Auth ----------
+
+# Simple shape check; real proof of ownership would need an email confirmation.
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class RegisterRequest(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=80)
+    last_name: str = Field(..., min_length=1, max_length=80)
+    email: str = Field(..., max_length=255, pattern=EMAIL_PATTERN)
+    username: str = Field(..., min_length=1, max_length=80)
+    password: str = Field(..., min_length=6)
+    phone_number: str = Field(default="", max_length=30)
+
+    @field_validator("first_name", "last_name", "username", "phone_number", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("password")
+    @classmethod
+    def _password_fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Password is too long (max 72 bytes).")
+        return v
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., max_length=255)
+    password: str = Field(..., min_length=1, max_length=200)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_email(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    email: str
+    username: str
+    first_name: str
+    last_name: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead

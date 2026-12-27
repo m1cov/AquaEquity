@@ -19,7 +19,6 @@ const CROP_NAMES = ["tomato", "wheat", "corn", "potato", "pepper", "maize", "sun
 
 const metaSchema = z.object({
   name: z.string().trim().min(1, "Name required").max(80),
-  owner_name: z.string().trim().min(1, "Owner required").max(80),
   water_quota_liters: z.coerce.number().nonnegative().max(100_000_000),
 });
 
@@ -33,7 +32,7 @@ function isValid(n: number) {
   return isFinite(n) && !isNaN(n);
 }
 
-export function AddFarmDialog({ defaultOwner }: { defaultOwner?: string }) {
+export function AddFarmDialog() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { data: allFarms = [] } = useFarms();
@@ -93,12 +92,11 @@ export function AddFarmDialog({ defaultOwner }: { defaultOwner?: string }) {
     const centerLat = (tLp.x + tRp.x + bRp.x + bLp.x) / 4;
     const centerLon = (tLp.y + tRp.y + bRp.y + bLp.y) / 4;
 
-    const { name, owner_name, water_quota_liters } = parsed.data;
+    const { name, water_quota_liters } = parsed.data;
     setSubmitting(true);
     try {
       await api.createFarm({
         name,
-        owner_name,
         water_quota_liters,
         region,
         soil_type: soilType,
@@ -132,10 +130,8 @@ export function AddFarmDialog({ defaultOwner }: { defaultOwner?: string }) {
           <DialogTitle>Add new field</DialogTitle>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Field name" name="name" error={errors.name} placeholder="South Plot" />
-            <Field label="Owner" name="owner_name" error={errors.owner_name} defaultValue={defaultOwner} />
-          </div>
+          {/* Owner is set by the server from the logged-in user. */}
+          <Field label="Field name" name="name" error={errors.name} placeholder="South Plot" />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">

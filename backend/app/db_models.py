@@ -2,7 +2,9 @@
 SQLAlchemy ORM models.
 
 Field names match the React frontend's expectations from src/hooks/useFarmData.ts:
-- Farm: id, name, region, owner_name, size_ha, latitude, longitude, water_quota_liters
+- User: id, first_name, last_name, email, username, password_hash, phone_number
+- Farm: id, user_id, name, region, owner_name (display label), size_ha, latitude,
+        longitude, water_quota_liters
 - FarmReading: id, farm_id, ndvi, soil_moisture_pct, recommended_water_liters,
                recommended_window_start, recommended_window_end, stress_level, fetched_at
 - Alert: id, farm_id, message, severity, channel, status, created_at
@@ -26,10 +28,30 @@ def _new_uuid() -> str:
     return str(uuid.uuid4())
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    first_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(80), nullable=False, unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone_number: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+
+    farms: Mapped[list["Farm"]] = relationship("Farm", back_populates="user")
+
+
 class Farm(Base):
     __tablename__ = "farms"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     region: Mapped[str] = mapped_column(String(120), nullable=False)
     owner_name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -53,6 +75,7 @@ class Farm(Base):
         DateTime, default=datetime.utcnow, nullable=False
     )
 
+    user: Mapped["User | None"] = relationship("User", back_populates="farms")
     readings: Mapped[list["FarmReading"]] = relationship(
         "FarmReading",
         back_populates="farm",
