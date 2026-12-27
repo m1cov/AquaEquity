@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useAlerts, useFarms } from "@/hooks/useFarmData";
+import { useAlerts, useMyFarms } from "@/hooks/useFarmData";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +19,8 @@ const severityMeta: Record<string, { label: string; cls: string; Icon: React.Com
 
 export default function Alerts() {
   const { data: alerts = [], isLoading } = useAlerts();
-  const { data: farms = [] } = useFarms();
+  // Only your own farms: alerts can only be sent for (and are only shown for) them.
+  const { data: farms } = useMyFarms();
   const qc = useQueryClient();
   const [farmFilter, setFarmFilter] = useState<string>("all");
   const [sevFilter, setSevFilter] = useState<string>("all");
@@ -45,8 +46,9 @@ export default function Alerts() {
       });
       toast({ title: "Test alert sent", description: "Simulated SMS logged below." });
       qc.invalidateQueries({ queryKey: ["alerts"] });
-    } catch (e: any) {
-      toast({ title: "Could not send", description: e.message ?? "Unknown error", variant: "destructive" });
+    } catch (e: unknown) {
+      const message = e instanceof Error && e.message ? e.message : "Unknown error";
+      toast({ title: "Could not send", description: message, variant: "destructive" });
     } finally {
       setSending(false);
     }
@@ -59,7 +61,11 @@ export default function Alerts() {
           <h1 className="text-2xl font-semibold tracking-tight">Alerts</h1>
           <p className="text-sm text-muted-foreground">Recent SMS and dashboard alerts for your fields.</p>
         </div>
-        <Button onClick={sendTestAlert} disabled={sending}>
+        <Button
+          onClick={sendTestAlert}
+          disabled={sending || farms.length === 0}
+          title={farms.length === 0 ? "Add a field first" : undefined}
+        >
           <Send className="h-4 w-4" /> Send test alert
         </Button>
       </div>

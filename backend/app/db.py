@@ -9,6 +9,7 @@ so the API can boot without MySQL configured (useful for early integration).
 """
 from __future__ import annotations
 
+import logging
 import os
 from typing import Generator
 
@@ -17,6 +18,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./aquafield_dev.db"  # dev fallback
 
@@ -53,17 +56,28 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
 
-    # Add corner columns to existing farms table if missing (safe migration)
+    # Add columns that older farms tables don't have yet (safe migration).
+    # create_all() never alters an existing table, so we do it by hand.
     try:
         inspector = inspect(engine)
         existing = {c["name"] for c in inspector.get_columns("farms")}
-        corner_cols = [
-            "top_left_x", "top_left_y", "top_right_x", "top_right_y",
-            "bottom_left_x", "bottom_left_y", "bottom_right_x", "bottom_right_y",
-        ]
+        new_cols = {
+            "top_left_x": "FLOAT", "top_left_y": "FLOAT",
+            "top_right_x": "FLOAT", "top_right_y": "FLOAT",
+            "bottom_left_x": "FLOAT", "bottom_left_y": "FLOAT",
+            "bottom_right_x": "FLOAT", "bottom_right_y": "FLOAT",
+            # Owner of the farm. No foreign key here because SQLite can't add
+            # one to an existing table; new databases get it from the model.
+            "user_id": "VARCHAR(36)",
+        }
         with engine.begin() as conn:
-            for col in corner_cols:
+            for col, col_type in new_cols.items():
                 if col not in existing:
-                    conn.execute(text(f"ALTER TABLE farms ADD COLUMN {col} FLOAT"))
+                    conn.execute(text(f"ALTER TABLE farms ADD COLUMN {col} {col_type}"))
+
+        indexes = {ix["name"] for ix in inspect(engine).get_indexes("farms")}
+        if "ix_farms_user_id" not in indexes:
+            with engine.begin() as conn:
+                conn.execute(text("CREATE INDEX ix_farms_user_id ON farms (user_id)"))
     except Exception:
-        pass
+        logger.exception("Could not migrate the farms table")

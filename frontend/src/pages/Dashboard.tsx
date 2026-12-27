@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useFarms } from "@/hooks/useFarmData";
+import { useMyFarms } from "@/hooks/useFarmData";
 import { FarmCard } from "@/components/FarmCard";
 import { AddFarmDialog } from "@/components/AddFarmDialog";
 import { AttentionToday } from "@/components/AttentionToday";
@@ -16,15 +16,10 @@ import type { EnrichedFarm } from "@/hooks/useFarmData";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 export default function Dashboard() {
-  const { data: allFarms = [], isLoading, isFetching } = useFarms();
+  const { data: farms, isLoading, isFetching } = useMyFarms();
   const { user } = useAuth();
   const qc = useQueryClient();
   const [details, setDetails] = useState<EnrichedFarm | null>(null);
-
-  const farms = useMemo(
-    () => allFarms.filter((f) => f.owner_name === user?.username),
-    [allFarms, user?.username],
-  );
 
   const summary = useMemo(() => {
     const totalHa = farms.reduce((s, f) => s + Number(f.size_ha), 0);
@@ -33,7 +28,8 @@ export default function Dashboard() {
     return { totalHa, totalQuota, totalRec, used: Math.min(100, (totalRec / Math.max(1, totalQuota)) * 100) };
   }, [farms]);
 
-  const farmer = user?.username ?? farms[0]?.owner_name ?? "Farmer";
+  const fullName = user ? `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() : "";
+  const farmer = fullName || user?.username || "Farmer";
 
   return (
     <div className="container py-8 space-y-6">
@@ -82,7 +78,7 @@ export default function Dashboard() {
         </div>
 
         <div className="mt-5 flex justify-end">
-          <AddFarmDialog defaultOwner={farmer} />
+          <AddFarmDialog />
         </div>
       </Card>
 
