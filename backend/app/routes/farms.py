@@ -3,7 +3,7 @@ Farms route — DB-backed.
 
 Endpoints exposed to the frontend:
 - GET    /farms/                    list all farms
-- POST   /farms/                    create a farm
+- POST   /farms/                    create a farm (login required; owned by the caller)
 - GET    /farms/readings/all        all readings, newest first (used by dashboard)
 - POST   /farms/refresh             run a refresh cycle and persist a new
                                     FarmReading per farm (replaces Supabase
@@ -19,8 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.db_models import Farm, FarmReading
+from app.db_models import Farm, FarmReading, User
 from app.schemas import FarmCreate, FarmRead, FarmReadingRead, RefreshResponse
+from app.security import get_current_user
 from app.services.refresh_service import refresh_all_farms
 
 router = APIRouter()
@@ -32,8 +33,16 @@ def list_farms(db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=FarmRead, status_code=201)
-def create_farm(payload: FarmCreate, db: Session = Depends(get_db)):
-    farm = Farm(**payload.model_dump())
+def create_farm(
+    payload: FarmCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    data = payload.model_dump()
+    # Owner always comes from the token, never from the request body.
+    data["user_id"] = user.id
+    data["owner_name"] = f"{user.first_name} {user.last_name}".strip() or user.username
+    farm = Farm(**data)
     db.add(farm)
     db.commit()
     db.refresh(farm)

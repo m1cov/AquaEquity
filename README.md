@@ -143,7 +143,27 @@ variable names.
 
 ## Auth
 
-Removed for now per your request. When you're ready to add it back, the
-natural seam is a FastAPI dependency that returns the current user, plus
-a single `Authorization` header on the frontend's API client wrapper in
-`frontend/src/lib/api.ts`.
+Sign-up and login are handled by the FastAPI backend (they used to go to a
+separate Java service; old Java accounts were not moved, so users sign up again).
+
+- Accounts live in the `users` table. Passwords are stored as bcrypt hashes.
+- `POST /auth/register` and `POST /auth/login` return a JWT login token
+  (valid 7 days). `GET /auth/me` returns the logged-in user.
+- The frontend saves the token in localStorage and sends it as
+  `Authorization: Bearer <token>` from `frontend/src/lib/api.ts`. A `401`
+  answer logs the user out.
+- Login is required for `POST /farms/`, `GET /alerts/` and `POST /alerts/send`.
+  Farm and reading lists stay public so the Overview map works for visitors.
+- Each farm belongs to a user (`farms.user_id`). Existing databases get the
+  column added on startup.
+- A `demo` user (`demo@aquafield.example`) owns the demo farms and any farm
+  without an owner.
+
+Set these in `backend/.env`:
+
+```env
+JWT_SECRET=            # long random string; if empty, users are logged out on every restart
+DEMO_USER_PASSWORD=    # password for the demo account; if empty, nobody can log in to it
+```
+
+Backend tests: `pip install -r requirements-dev.txt`, then `python -m pytest` from `backend/`.
