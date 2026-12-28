@@ -1,5 +1,7 @@
 # AquaField
 
+[![CI](https://github.com/popchanovska/AquaEquity-forked/actions/workflows/ci.yml/badge.svg)](https://github.com/popchanovska/AquaEquity-forked/actions/workflows/ci.yml)
+
 Smart irrigation dashboard for North Macedonia. React frontend + FastAPI backend
 with an Extended Kalman Filter for daily soil-water estimation, Sentinel-2 NDVI
 & moisture statistics, and Open-Meteo weather forecasts.
