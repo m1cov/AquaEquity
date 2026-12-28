@@ -113,8 +113,9 @@ export function AddFarmDialog() {
       setOpen(false);
       resetForm();
       qc.invalidateQueries({ queryKey: ["farms-enriched"] });
-    } catch (e: any) {
-      toast({ title: "Could not add field", description: e.message ?? "Unknown error", variant: "destructive" });
+    } catch (e: unknown) {
+      const message = e instanceof Error && e.message ? e.message : "Unknown error";
+      toast({ title: "Could not add field", description: message, variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
