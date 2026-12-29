@@ -2,35 +2,25 @@
 Refresh service.
 
 Replaces what used to be Supabase's `refresh-farm-data` edge function.
-For each farm in MySQL it:
-  1. Loads (or initializes) the farm's EKF state.
-  2. Pulls weather + Sentinel-2 stats (best effort — falls back to defaults).
-  3. Runs one EKF day step.
-  4. Converts the soil-water estimate into the % units the frontend uses.
-  5. Persists a new FarmReading row.
-  6. Creates alerts where appropriate.
+For each farm it:
+  1. Brings the farm's Kalman filter up to today, one step per missing day
+     (see filter_service). Refreshing again on the same day does nothing.
+  2. If a new day was added, converts today's soil-water estimate into the %
+     units the frontend uses and saves a new FarmReading.
+  3. Creates alerts where appropriate (at most once per farm per day).
 """
 from __future__ import annotations
 
-from datetime import date as Date
 from typing import Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db_models import Alert, Farm, FarmReading
+from app.db_models import Alert, Farm, FarmReading, FilterState
 from app.schemas import RefreshResponse
 from app.services.alert_service import evaluate_and_create_alerts
-from app.services.estimation.estimator_service import estimator_service
-from app.services.estimation.parameters import get_crop_params
-from app.services.estimation.state_model import (
-    relative_available_water,
-    stress_level,
-)
-from app.services.weather.weather_client import fetch_weather
-
-# In-memory cache of EKF instances per farm. Keyed by farm.id. Hot state lives
-# here between requests; cold state survives in the DB as the last reading.
-_ekf_cache: dict[str, object] = {}
+from app.services.filter_service import advance_farm, farm_params
+from app.services.estimation.state_model import stress_level
 
 
 def _stress_to_frontend(level: str) -> str:
@@ -59,51 +49,6 @@ def _soil_water_mm_to_pct(soil_water_mm: float, params) -> float:
     return max(0.0, min(100.0, pct))
 
 
-def _farm_polygon(farm: Farm) -> dict:
-    """
-    Build a small GeoJSON polygon around the farm's centroid so the Sentinel
-    Statistical API and Open-Meteo helpers have something to work with.
-    Uses a square sized from size_ha.
-    """
-    import math
-
-    area_m2 = float(farm.size_ha) * 10000
-    side = math.sqrt(area_m2)
-    d_lat = (side / 2) / 111_320
-    d_lng = (side / 2) / (111_320 * max(0.1, math.cos(math.radians(float(farm.latitude)))))
-    lat = float(farm.latitude)
-    lng = float(farm.longitude)
-    ring = [
-        [lng - d_lng, lat - d_lat],
-        [lng + d_lng, lat - d_lat],
-        [lng + d_lng, lat + d_lat],
-        [lng - d_lng, lat + d_lat],
-        [lng - d_lng, lat - d_lat],
-    ]
-    return {"type": "Polygon", "coordinates": [ring]}
-
-
-def _initial_soil_water_mm(farm: Farm, db: Session) -> float:
-    """
-    Bootstrap the EKF with the most-recent persisted reading if available, else
-    a sensible default based on the crop's params.
-    """
-    latest = (
-        db.query(FarmReading)
-        .filter(FarmReading.farm_id == farm.id)
-        .order_by(FarmReading.fetched_at.desc())
-        .first()
-    )
-    params = get_crop_params(farm.crop_name, farm.soil_type)
-    if latest is None or latest.soil_moisture_pct is None:
-        # Start halfway between WP and FC
-        return float(params.theta_wp) + 0.5 * (float(params.theta_fc) - float(params.theta_wp))
-
-    pct = float(latest.soil_moisture_pct)
-    span = float(params.theta_max) - float(params.theta_wp)
-    return float(params.theta_wp) + (pct / 100.0) * span
-
-
 def _recommended_window(liters: float) -> tuple[str, str]:
     """Mirror the frontend's recommendedWindow() logic for consistency."""
     flow_l_per_h = 8000.0
@@ -125,74 +70,35 @@ def _liters_for_recommendation(rec_irrigation_mm: float, farm: Farm) -> float:
     return rec_irrigation_mm * area_m2
 
 
-def refresh_one_farm(db: Session, farm: Farm) -> tuple[Optional[FarmReading], list[Alert]]:
-    """
-    Run a refresh cycle for a single farm and persist a new FarmReading.
-    Returns (reading, new_alerts). The caller is responsible for db.commit().
-    """
-    try:
-        params = get_crop_params(farm.crop_name, farm.soil_type)
-    except ValueError:
-        # Unknown crop; skip but don't fail the whole cycle.
-        return None, []
-
-    # Get-or-create EKF
-    ekf = _ekf_cache.get(farm.id)
-    if ekf is None:
-        ekf = estimator_service.create_filter(
-            initial_soil_water_mm=_initial_soil_water_mm(farm, db)
-        )
-        _ekf_cache[farm.id] = ekf
-
-    geometry = _farm_polygon(farm)
-    today = Date.today().isoformat()
-
-    # Best-effort fetch — weather has a fallback, sentinel may return None
-    try:
-        weather = fetch_weather(geometry, today)
-    except Exception:
-        weather = {"rain_mm": 0.0, "et0_mm": 5.0, "weather_source": "fallback"}
-
-    # Run a daily EKF step. The estimator handles satellite internally if creds
-    # are configured, else gracefully degrades to weather-only prediction.
-    try:
-        result = estimator_service.run_daily_step(
-            ekf=ekf,
-            params=params,
-            field_geometry=geometry,
-            date=today,
-            weather=weather,
-            auto_irrigate=True,
-        )
-    except Exception:
-        # Don't let one bad farm break the whole refresh
-        return None, []
-
-    soil_water_mm = float(result["x_upd"])
-    soil_pct = _soil_water_mm_to_pct(soil_water_mm, params)
-    ndvi = result.get("ndvi_mean")
-    if ndvi is None:
-        ndvi = float(params.default_ndvi)
-
-    rec_liters = _liters_for_recommendation(float(result["irrigation_mm"]), farm)
+def _reading_from_state(farm: Farm, state: FilterState, params) -> FarmReading:
+    soil_pct = _soil_water_mm_to_pct(float(state.x), params)
+    rec_liters = _liters_for_recommendation(float(state.recommended_irrigation_mm), farm)
     win_start, win_end = _recommended_window(rec_liters)
-    raw_stress = stress_level(soil_water_mm, params)
-    fe_stress = _stress_to_frontend(raw_stress)
-
-    reading = FarmReading(
+    return FarmReading(
         farm_id=farm.id,
-        ndvi=round(float(ndvi), 3),
+        ndvi=round(float(state.ndvi if state.ndvi is not None else params.default_ndvi), 3),
         soil_moisture_pct=round(soil_pct, 2),
         recommended_water_liters=round(rec_liters, 2),
         recommended_window_start=win_start,
         recommended_window_end=win_end,
-        stress_level=fe_stress,
+        stress_level=_stress_to_frontend(stress_level(float(state.x), params)),
     )
-    db.add(reading)
-    db.flush()  # populate reading.id without committing yet
 
-    new_alerts = evaluate_and_create_alerts(db, farm, reading)
-    return reading, new_alerts
+
+def refresh_one_farm(db: Session, farm: Farm) -> tuple[Optional[FarmReading], list[Alert]]:
+    """
+    Bring one farm up to date. Returns (reading, new_alerts); reading is None
+    when today was already done or the crop isn't supported. Caller commits.
+    """
+    new_states = advance_farm(db, farm)
+    if not new_states:
+        return None, []
+
+    params = farm_params(farm)
+    reading = _reading_from_state(farm, new_states[-1], params)
+    db.add(reading)
+    db.flush()
+    return reading, evaluate_and_create_alerts(db, farm, reading)
 
 
 def refresh_all_farms(db: Session) -> RefreshResponse:
@@ -200,12 +106,17 @@ def refresh_all_farms(db: Session) -> RefreshResponse:
     new_readings = 0
     new_alerts = 0
     for farm in farms:
-        reading, alerts = refresh_one_farm(db, farm)
+        try:
+            reading, alerts = refresh_one_farm(db, farm)
+            db.commit()  # per farm, so one problem doesn't undo the others
+        except IntegrityError:
+            # Another request (e.g. a second browser tab) saved today first.
+            db.rollback()
+            continue
         if reading is not None:
             new_readings += 1
         new_alerts += len(alerts)
 
-    db.commit()
     return RefreshResponse(
         refreshed_farms=len(farms),
         new_readings=new_readings,

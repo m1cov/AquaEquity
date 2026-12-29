@@ -44,7 +44,6 @@ class FarmEstimatorService:
     """
 
     def __init__(self):
-        self.live_filters: dict[str, ExtendedKalmanFilter] = {}
         self.base_process_noise = 9.0
         self.base_measurement_noise = 16.0
 
@@ -57,22 +56,6 @@ class FarmEstimatorService:
         )
         ekf.Q_base = self.base_process_noise
         return ekf
-
-# nigde ne se koristi
-    def initialize_live_filter(self, farm_id: str, initial_soil_water_mm: float = 110.0):
-        self.live_filters[farm_id] = self.create_filter(initial_soil_water_mm)
-
-# nigde ne se koristi
-    def get_live_estimate(self, farm_id: str):
-        if farm_id not in self.live_filters:
-            self.initialize_live_filter(farm_id)
-
-        ekf = self.live_filters[farm_id]
-        return {
-            "farm_id": farm_id,
-            "soil_water_estimate_mm": round(float(ekf.x[0]), 2),
-            "uncertainty": round(float(ekf.P[0, 0]), 2),
-        }
 
     def run_daily_step(
         self,

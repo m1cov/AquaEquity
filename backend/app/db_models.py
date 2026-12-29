@@ -19,7 +19,7 @@ import uuid
 import datetime as dt
 from datetime import datetime
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -155,3 +155,52 @@ class IrrigationEvent(Base):
     )
 
     farm: Mapped["Farm"] = relationship("Farm", back_populates="irrigation_events")
+
+
+class FilterState(Base):
+    """
+    The Kalman filter's result for one farm on one calendar day.
+
+    Exactly one row per farm per day: refreshing again on the same day does
+    nothing, missed days are filled in, and the state (x, P) survives restarts.
+    Water quantities are mm in the root zone; P values are mm².
+    """
+
+    __tablename__ = "filter_states"
+    __table_args__ = (UniqueConstraint("farm_id", "date", name="uq_filter_states_farm_date"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    farm_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("farms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    date: Mapped[dt.date] = mapped_column(Date, nullable=False)
+
+    # Prediction (after the day's weather and irrigation) and final estimate
+    x_pred: Mapped[float] = mapped_column(Float, nullable=False)
+    P_pred: Mapped[float] = mapped_column(Float, nullable=False)
+    x: Mapped[float] = mapped_column(Float, nullable=False)
+    P: Mapped[float] = mapped_column(Float, nullable=False)
+
+    # Inputs used that day
+    rain_mm: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    et0_mm: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    et0_std_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    irrigation_mm: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # recorded only
+    ndvi: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weather_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    # Satellite update (if an image was used)
+    satellite_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    measurement_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    moisture_std_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    R: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kalman_gain: Mapped[float | None] = mapped_column(Float, nullable=True)
+    innovation: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # What the current rule recommended for that day (not assumed applied)
+    recommended_irrigation_mm: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
