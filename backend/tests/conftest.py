@@ -6,6 +6,7 @@ app.db and app.security read them at import time.
 """
 import os
 import tempfile
+from datetime import date, timedelta
 
 import pytest
 
@@ -68,3 +69,50 @@ FARM_BODY = {
     "crop_name": "tomato",
     "soil_type": "loam",
 }
+
+
+# ---------- shared fixtures: fake weather and a controllable clock ----------
+
+@pytest.fixture
+def weather(monkeypatch):
+    """Fake Open-Meteo: same rain/ET0 every day. Change cfg in a test to vary it."""
+    cfg = {"rain": 0.0, "et0": 4.0}
+
+    def one_day(day: str) -> dict:
+        return {
+            "date": day[:10], "rain_mm": cfg["rain"], "et0_mm": cfg["et0"],
+            "rain_std_mm": 0.2, "et0_std_mm": 0.5, "Q_weather": 0.29,
+            "weather_source": "test",
+        }
+
+    def fake_one(_geometry, day):
+        return one_day(day)
+
+    def fake_range(_geometry, start, end):
+        s, e = date.fromisoformat(start[:10]), date.fromisoformat(end[:10])
+        return [one_day((s + timedelta(days=i)).isoformat()) for i in range((e - s).days + 1)]
+
+    import app.services.weather.weather_client as wc
+    monkeypatch.setattr(wc, "fetch_weather", fake_one)
+    monkeypatch.setattr(wc, "fetch_weather_range", fake_range)
+    # Modules that imported the functions by name
+    for module in ("app.services.refresh_service", "app.services.filter_service", "app.routes.estimates"):
+        try:
+            mod = __import__(module, fromlist=["_"])
+        except ImportError:
+            continue
+        monkeypatch.setattr(mod, "fetch_weather", fake_one, raising=False)
+        monkeypatch.setattr(mod, "fetch_weather_range", fake_range, raising=False)
+    return cfg
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Controls what the filter thinks "today" is."""
+    state = {"today": date(2026, 6, 1)}
+    try:
+        import app.services.filter_service as fs
+        monkeypatch.setattr(fs, "today", lambda: state["today"])
+    except ImportError:
+        pass
+    return state

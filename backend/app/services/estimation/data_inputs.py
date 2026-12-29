@@ -10,13 +10,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from app.services.estimation.satellite_settings import satellite_r_mm2
+
 
 STATISTICS_URL = "https://sh.dataspace.copernicus.eu/api/v1/statistics"
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 
 NDMI_MIN = -0.2
 NDMI_MAX = 0.6
-MIN_SATELLITE_R_VARIANCE = 4.0
 REQUEST_TIMEOUT_SECONDS = 30
 
 _TOKEN_CACHE: dict[str, Any] = {
@@ -293,10 +294,10 @@ def _satellite_inputs(field_geometry: dict, date: str, params: Any) -> dict | No
         return None
 
     moisture_mean_mm = moisture_index_to_mm(float(ndmi_mean), params)
+    # Spread of NDMI across the field's pixels: kept for display only. It describes
+    # how patchy the field is, not how wrong the reading is, so it is not R.
     moisture_std_mm = moisture_index_std_to_mm(ndmi_stats["std"], params)
-    r_satellite = None
-    if moisture_std_mm is not None:
-        r_satellite = max(moisture_std_mm**2, MIN_SATELLITE_R_VARIANCE)
+    r_satellite = satellite_r_mm2()
 
     return {
         "satellite_available": True,

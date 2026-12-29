@@ -19,6 +19,7 @@ from app.services.estimation.estimator_service import estimator_service
 from app.services.estimation.parameters import DEFAULT_SOIL_TYPES, get_crop_params
 from app.services.estimation.state_model import relative_available_water, stress_level
 from app.services.estimation.water_savings import estimate_water_savings
+from app.services.estimation.satellite_settings import satellite_info
 from app.services.filter_service import advance_farm, farm_params, latest_state
 from app.services.weather.weather_client import fetch_weather
 
@@ -185,6 +186,7 @@ def get_farm_live_estimate(
         },
         "history": history,
         "final": history[-1] if history else None,
+        "satellite": satellite_info(),
     }
 
 

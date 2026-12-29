@@ -5,6 +5,11 @@ from app.services.estimation.data_inputs import get_estimator_inputs
 from app.services.estimation.ekf import ExtendedKalmanFilter
 from app.services.estimation.evapotranspiration import clamp, compute_daily_et0_from_weather
 from app.services.estimation.measurement_model import H_direct_soil_moisture, h_direct_soil_moisture
+from app.services.estimation.satellite_settings import (
+    SATELLITE_CALIBRATED,
+    satellite_info,
+    satellite_r_mm2,
+)
 from app.services.estimation.parameters import DEFAULT_CROPS, DEFAULT_SOIL_TYPES, SoilCropParams, get_crop_params
 from app.services.estimation.state_model import (
     F_jacobian,
@@ -106,14 +111,12 @@ class FarmEstimatorService:
         updated = False
         kalman_gain = None
         innovation = None
-        effective_r_satellite = inputs.get("R_satellite")
+        effective_r_satellite = None
 
         measurement = inputs.get("moisture_mean_mm")
         if inputs["satellite_available"] and measurement is not None:
-            if effective_r_satellite is None:
-                moisture_std = inputs.get("moisture_std_mm")
-                effective_r_satellite = max(float(moisture_std or 0.0) ** 2, 4.0)
-
+            # Never trust the uncalibrated NDMI reading more than the minimum R allows.
+            effective_r_satellite = satellite_r_mm2(inputs.get("R_satellite"))
             ekf.R = np.array([[float(effective_r_satellite)]], dtype=float)
             x_upd, P_upd, K, y, _ = ekf.update(
                 z=np.array([float(measurement)], dtype=float),
@@ -153,6 +156,7 @@ class FarmEstimatorService:
             "innovation": innovation,
             "Q_weather": float(inputs["Q_weather"]),
             "R_satellite": effective_r_satellite,
+            "satellite_calibrated": SATELLITE_CALIBRATED,
         }
 
     def _prepare_daily_inputs(
@@ -192,9 +196,7 @@ class FarmEstimatorService:
         satellite = satellite or {}
         z_meas = satellite.get("z_meas")
         moisture_std_mm = satellite.get("moisture_std_mm")
-        r_satellite = None
-        if moisture_std_mm is not None:
-            r_satellite = max(float(moisture_std_mm) ** 2, 4.0)
+        r_satellite = None  # the minimum R from the setting is applied in run_daily_step
 
         inputs = get_estimator_inputs(
             field_geometry=None,
@@ -293,6 +295,7 @@ class FarmEstimatorService:
             },
             "history": history,
             "final": history[-1] if history else None,
+            "satellite": satellite_info(),
         }
 
     def run_all_crop_demo(self, days: int = 10, soil_type: str = "loam"):
@@ -309,6 +312,7 @@ class FarmEstimatorService:
             "available_crops": list_crop_parameters(),
             "available_soil_types": DEFAULT_SOIL_TYPES,
             "measurement_days": sorted(MEASUREMENT_SCHEDULE.keys()),
+            "satellite": satellite_info(),
             "scenarios": scenarios,
         }
 

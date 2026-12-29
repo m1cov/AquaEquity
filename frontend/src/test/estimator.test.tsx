@@ -36,3 +36,26 @@ describe("Estimator live view", () => {
     expect(screen.getByText("Total irrigation")).toBeInTheDocument();
   });
 });
+
+describe("Estimator satellite note", () => {
+  const withSatellite: EkfScenario = {
+    ...scenario,
+    satellite: {
+      calibrated: false, r_min_mm2: 400, std_mm: 20,
+      note: "Satellite soil water is estimated from NDMI with an uncalibrated linear conversion. It is a rough hint, trusted only to about ±20 mm.",
+    },
+  };
+
+  it("marks satellite values as uncalibrated", () => {
+    render(<ScenarioCard scenario={withSatellite} farmName="South Plot" />);
+    expect(screen.getByText("Satellite: uncalibrated (±20 mm)")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Sat. z*" })).toBeInTheDocument();
+    expect(screen.getByText(/uncalibrated linear conversion/)).toBeInTheDocument();
+  });
+
+  it("shows no note when the backend doesn't send satellite info", () => {
+    render(<ScenarioCard scenario={scenario} farmName="South Plot" />);
+    expect(screen.queryByText(/uncalibrated/)).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Sat. z" })).toBeInTheDocument();
+  });
+});

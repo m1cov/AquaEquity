@@ -152,6 +152,13 @@ export function ScenarioCard({
             {satelliteDays}/{scenario.days} satellite days
           </Chip>
         )}
+        {scenario.satellite && !scenario.satellite.calibrated && (
+          <Chip>
+            <span title={scenario.satellite.note}>
+              Satellite: uncalibrated (±{fmt(scenario.satellite.std_mm, 0)} mm)
+            </span>
+          </Chip>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -243,7 +250,9 @@ export function ScenarioCard({
                 {isLive ? "Recorded" : "Irrig."}
               </TableHead>
               <TableHead className="text-xs">Pred.</TableHead>
-              <TableHead className="text-xs">Sat. z</TableHead>
+              <TableHead className="text-xs" title={scenario.satellite?.note}>
+                {scenario.satellite && !scenario.satellite.calibrated ? "Sat. z*" : "Sat. z"}
+              </TableHead>
               <TableHead className="text-xs">Estimate</TableHead>
               <TableHead className="text-xs">Stress</TableHead>
             </TableRow>
@@ -271,6 +280,9 @@ export function ScenarioCard({
           </TableBody>
         </Table>
       </div>
+      {scenario.satellite && !scenario.satellite.calibrated && (
+        <p className="text-xs text-muted-foreground">* {scenario.satellite.note}</p>
+      )}
     </Card>
   );
 }
