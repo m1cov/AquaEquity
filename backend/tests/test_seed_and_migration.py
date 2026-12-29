@@ -4,31 +4,16 @@ from sqlalchemy import inspect, text
 from app.db import Base, engine, init_db
 from app.db_models import Farm, User
 from app.main import app
-from app.utils.seed import DEMO_EMAIL, DEMO_USERNAME, SEED_FARMS
 
 
-def test_demo_user_owns_seed_farms(client, db):
-    demo = db.query(User).filter(User.username == DEMO_USERNAME).one()
-    farms = db.query(Farm).all()
-    assert len(farms) == len(SEED_FARMS)
-    assert all(f.user_id == demo.id for f in farms)
-
-
-def test_demo_user_can_log_in_with_env_password(client):
-    res = client.post("/auth/login", json={"email": DEMO_EMAIL, "password": "demo-test-password"})
-    assert res.status_code == 200
-
-
-def test_demo_user_locked_without_env_password(client, monkeypatch):
-    monkeypatch.delenv("DEMO_USER_PASSWORD")
-    with TestClient(app):  # restart: re-runs seeding without the password
-        pass
-    res = client.post("/auth/login", json={"email": DEMO_EMAIL, "password": "demo-test-password"})
-    assert res.status_code == 401
+def test_startup_creates_no_farms_or_users(client, db):
+    """The old town-centre demo farms and the `demo` user are gone."""
+    assert db.query(Farm).count() == 0
+    assert db.query(User).count() == 0
 
 
 def test_old_database_gets_user_id_column(db):
-    """A farms table from before this change (no user_id) is migrated on startup."""
+    """A farms table from before auth (no user_id) is migrated on startup."""
     db.close()
     Base.metadata.drop_all(bind=engine)
     with engine.begin() as conn:
@@ -53,10 +38,10 @@ def test_old_database_gets_user_id_column(db):
     assert "ix_farms_user_id" in {ix["name"] for ix in insp.get_indexes("farms")}
     assert "users" in insp.get_table_names()
 
-    # Full startup: the old farm is handed to the demo user, and nothing is re-seeded.
+    # Full startup keeps the old farm (no owner) and adds nothing.
     with TestClient(app) as c:
         farms = c.get("/farms/").json()
     assert [f["name"] for f in farms] == ["Old Farm"]
-    assert farms[0]["user_id"] is not None
+    assert farms[0]["user_id"] is None
 
     init_db()  # running it again must be harmless

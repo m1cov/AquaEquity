@@ -53,7 +53,18 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 The backend boots with a SQLite dev DB (`aquafield_dev.db`) if `DATABASE_URL`
-is unset and seeds 5 demo farms around Skopje, Tikvesh, Pelagonia and Polog.
+is unset. It starts empty. To add demo data (10 farmers with 27 real fields
+across Pelagonia, Ovče Pole, the Vardar and Skopje valleys, Kumanovo, Kočani and
+Polog), set `SEED_USERS_PASSWORD` in `backend/.env` and run:
+
+```bash
+python -m app.utils.seed_demo_data            # safe to run twice; --reset starts over
+```
+
+The fields are real OpenStreetMap farmland parcels (© OpenStreetMap
+contributors, ODbL), saved in `backend/app/utils/demo_fields.json` by
+`backend/scripts/build_demo_fields.py`. The people are fictional; their emails
+use the reserved `aquafield.example` domain.
 
 For MySQL:
 
@@ -134,8 +145,8 @@ contract the React frontend depends on. If the column names differ, map them
 in the schema layer (e.g. via `Field(alias=...)` in Pydantic, or
 `mapped_column(name="...")` in SQLAlchemy).
 
-The seeding logic in `backend/app/utils/seed.py` is idempotent (no-op if any
-farms already exist), so you can leave it on while iterating.
+The demo data script (`backend/app/utils/seed_demo_data.py`) is idempotent: it
+skips farmers that already exist.
 
 ## Sentinel-2 credentials
 
@@ -160,14 +171,12 @@ separate Java service; old Java accounts were not moved, so users sign up again)
   Farm and reading lists stay public so the Overview map works for visitors.
 - Each farm belongs to a user (`farms.user_id`). Existing databases get the
   column added on startup.
-- A `demo` user (`demo@aquafield.example`) owns the demo farms and any farm
-  without an owner.
 
 Set these in `backend/.env`:
 
 ```env
 JWT_SECRET=            # long random string; if empty, users are logged out on every restart
-DEMO_USER_PASSWORD=    # password for the demo account; if empty, nobody can log in to it
+SEED_USERS_PASSWORD=   # shared password for the 10 demo farmers; if empty, they can't log in
 ```
 
 Backend tests: `pip install -r requirements-dev.txt`, then `python -m pytest` from `backend/`.

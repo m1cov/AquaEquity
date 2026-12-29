@@ -13,7 +13,7 @@ import pytest
 _tmp_dir = tempfile.mkdtemp(prefix="aquafield-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_dir}/test.db"
 os.environ["JWT_SECRET"] = "test-secret-not-used-anywhere-else-0123456789"
-os.environ["DEMO_USER_PASSWORD"] = "demo-test-password"
+os.environ["SEED_USERS_PASSWORD"] = "seed-test-password"
 # Never call Copernicus from tests, even if backend/.env has real credentials.
 # (load_dotenv doesn't override variables that are already set, even if empty.)
 for _key in ("SENTINEL_CLIENT_ID", "SENTINEL_CLIENT_SECRET", "COPERNICUS_CLIENT_ID", "COPERNICUS_CLIENT_SECRET"):

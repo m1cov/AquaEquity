@@ -1,7 +1,8 @@
 export const REGION_COORDS: Record<string, { lat: number; lon: number }> = {
   "Pelagonia": { lat: 41.03, lon: 21.33 },
   "Polog": { lat: 41.99, lon: 20.97 },
-  "Vardar Valley": { lat: 41.55, lon: 22.20 },
+  // Lower Vardar valley (Gevgelija–Valandovo plain); Tikveš has its own entry.
+  "Vardar Valley": { lat: 41.22, lon: 22.55 },
   "Tikveš": { lat: 41.55, lon: 22.20 },
   "Strumica Valley": { lat: 41.43, lon: 22.64 },
   "Ovče Pole": { lat: 41.78, lon: 22.20 },

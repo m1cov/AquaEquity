@@ -117,14 +117,14 @@ def _initial_soil_water_mm(db: Session, farm: Farm, params: SoilCropParams) -> f
 
 
 def _starting_point(
-    db: Session, farm: Farm, params: SoilCropParams, until: date
+    db: Session, farm: Farm, params: SoilCropParams, until: date, spinup_days: int = SPINUP_DAYS
 ) -> tuple[date, float, float] | None:
     """(last known day, x, P) to continue from, or None if already up to date."""
     last = latest_state(db, farm.id)
     if last is not None and last.date >= until:
         return None
     if last is None:
-        return until - timedelta(days=SPINUP_DAYS), _initial_soil_water_mm(db, farm, params), P_INIT_MM2
+        return until - timedelta(days=spinup_days), _initial_soil_water_mm(db, farm, params), P_INIT_MM2
     if (until - last.date).days > MAX_FILL_DAYS:
         return until - timedelta(days=MAX_FILL_DAYS), float(last.x), P_RESTART_MM2
     # Recalculate the last REWIND_DAYS too (late images / late irrigation records).
@@ -172,7 +172,9 @@ def _last_ndvi(db: Session, farm_id: str, before: date, params: SoilCropParams) 
     return float(row[0]) if row else float(params.default_ndvi)
 
 
-def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[FilterState]:
+def advance_farm(
+    db: Session, farm: Farm, until: date | None = None, spinup_days: int = SPINUP_DAYS
+) -> list[FilterState]:
     """
     Bring a farm's filter up to `until` (default today), one step per missing day.
     Returns the new rows (added and flushed, not committed). Empty if up to date
@@ -184,7 +186,8 @@ def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[Fil
     except ValueError:
         return []
 
-    start = _starting_point(db, farm, params, until)
+    spinup_days = max(1, min(int(spinup_days), MAX_FILL_DAYS))
+    start = _starting_point(db, farm, params, until, spinup_days)
     if start is None:
         return []
     last_known, x0, p0 = start
