@@ -201,7 +201,17 @@ export interface EkfDayRow {
   weather_source?: string;
 }
 
+/** How far satellite soil-water values can be trusted (they're not calibrated yet). */
+export interface SatelliteInfo {
+  calibrated: boolean;
+  r_min_mm2: number;
+  std_mm: number;
+  note: string;
+}
+
 export interface EkfScenario {
+  /** Present on responses from the current backend. */
+  satellite?: SatelliteInfo;
   crop: string;
   display_name: string;
   soil_type: string;
@@ -236,6 +246,7 @@ export interface EkfDemoResponse {
   available_crops: EkfCrop[];
   available_soil_types: string[];
   measurement_days: number[];
+  satellite?: SatelliteInfo;
   scenarios: EkfScenario[];
 }
 
