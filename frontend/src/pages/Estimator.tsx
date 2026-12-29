@@ -82,7 +82,7 @@ function StressPill({ level }: { level: string | null | undefined }) {
   );
 }
 
-function ScenarioCard({
+export function ScenarioCard({
   scenario,
   farmName,
 }: {
@@ -160,7 +160,10 @@ function ScenarioCard({
           value={`${fmt(final?.soil_water_estimate_mm)} mm`}
         />
         <Metric label="Uncertainty P" value={fmt(final?.uncertainty)} />
-        <Metric label="Total irrigation" value={`${fmt(totalIrrigation)} mm`} />
+        <Metric
+          label={isLive ? "Recorded irrigation" : "Total irrigation"}
+          value={`${fmt(totalIrrigation)} mm`}
+        />
         <Metric
           label="Available water"
           value={`${fmt((final?.relative_available_water ?? 0) * 100, 1)}%`}
@@ -236,7 +239,9 @@ function ScenarioCard({
               <TableHead className="text-xs">{isLive ? "Date" : "Day"}</TableHead>
               <TableHead className="text-xs">ET₀</TableHead>
               <TableHead className="text-xs">Rain</TableHead>
-              <TableHead className="text-xs">Irrig.</TableHead>
+              <TableHead className="text-xs" title={isLive ? "Irrigation recorded by the farmer" : undefined}>
+                {isLive ? "Recorded" : "Irrig."}
+              </TableHead>
               <TableHead className="text-xs">Pred.</TableHead>
               <TableHead className="text-xs">Sat. z</TableHead>
               <TableHead className="text-xs">Estimate</TableHead>

@@ -179,7 +179,10 @@ export interface EkfDayRow {
   ndvi: number;
   et0_mm: number;
   et0_std_mm: number;
+  /** Live mode: irrigation the farmer recorded. Demo: the simulated irrigation. */
   irrigation_mm: number;
+  /** Live mode only: what the rule recommended that day (not assumed applied). */
+  recommended_irrigation_mm?: number;
   x_pred_mm: number;
   P_pred: number;
   measurement_mm: number | null;

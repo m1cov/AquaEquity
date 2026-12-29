@@ -5,22 +5,22 @@ These power the Estimator page on the frontend.
 """
 from __future__ import annotations
 
-import math
-from datetime import date as Date, timedelta
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.db_models import Farm
+from app.db_models import Farm, FilterState
 from app.services.estimation.crop_parameters import DEFAULT_CROPS, list_crop_parameters
 from app.services.estimation.estimator_service import estimator_service
 from app.services.estimation.parameters import DEFAULT_SOIL_TYPES, get_crop_params
 from app.services.estimation.state_model import relative_available_water, stress_level
 from app.services.estimation.water_savings import estimate_water_savings
-from app.services.weather.weather_client import fetch_weather, fetch_weather_range
+from app.services.filter_service import advance_farm, farm_params, latest_state
+from app.services.weather.weather_client import fetch_weather
 
 router = APIRouter()
 
@@ -80,39 +80,51 @@ def get_supported_crops():
     }
 
 
-def _farm_to_geojson(farm: Farm) -> dict:
-    """Build a GeoJSON Polygon from a farm's corner coordinates."""
-    has_corners = all(
-        v is not None
-        for v in [
-            farm.top_left_x, farm.top_left_y,
-            farm.top_right_x, farm.top_right_y,
-            farm.bottom_right_x, farm.bottom_right_y,
-            farm.bottom_left_x, farm.bottom_left_y,
-        ]
-    )
-    if has_corners:
-        # Corners: X = latitude, Y = longitude; GeoJSON uses [lon, lat]
-        coords = [
-            [float(farm.top_left_y), float(farm.top_left_x)],
-            [float(farm.top_right_y), float(farm.top_right_x)],
-            [float(farm.bottom_right_y), float(farm.bottom_right_x)],
-            [float(farm.bottom_left_y), float(farm.bottom_left_x)],
-        ]
-    else:
-        lat = float(farm.latitude)
-        lon = float(farm.longitude)
-        side_m = math.sqrt(float(farm.size_ha) * 10_000) / 2
-        d_lat = side_m / 111_320
-        d_lon = side_m / (111_320 * math.cos(math.radians(lat)))
-        coords = [
-            [lon - d_lon, lat + d_lat],
-            [lon + d_lon, lat + d_lat],
-            [lon + d_lon, lat - d_lat],
-            [lon - d_lon, lat - d_lat],
-        ]
-    coords.append(coords[0])  # close the ring
-    return {"type": "Polygon", "coordinates": [coords]}
+def _own_or_public_farm(db: Session, farm_id: str) -> Farm:
+    farm = db.query(Farm).filter(Farm.id == farm_id).first()
+    if not farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+    return farm
+
+
+def _bring_up_to_date(db: Session, farm: Farm) -> None:
+    """Fill the farm's filter up to today (no-op if done). Ignores a parallel save."""
+    try:
+        advance_farm(db, farm)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+
+
+def _history_row(index: int, state: FilterState, params) -> dict:
+    theta = float(state.x)
+    return {
+        "day": index + 1,
+        "date": state.date.isoformat(),
+        "crop": params.crop_name,
+        "display_name": params.display_name,
+        "soil_type": params.soil_type,
+        "rain_mm": round(state.rain_mm, 2),
+        "ndvi": round(float(state.ndvi if state.ndvi is not None else params.default_ndvi), 2),
+        "et0_mm": round(state.et0_mm, 2),
+        "et0_std_mm": None if state.et0_std_mm is None else round(state.et0_std_mm, 2),
+        # Recorded irrigation only (what really happened)
+        "irrigation_mm": round(state.irrigation_mm, 2),
+        "recommended_irrigation_mm": round(state.recommended_irrigation_mm, 2),
+        "x_pred_mm": round(state.x_pred, 2),
+        "P_pred": round(state.P_pred, 2),
+        "measurement_mm": None if state.measurement_mm is None else round(state.measurement_mm, 2),
+        "moisture_std_mm": None if state.moisture_std_mm is None else round(state.moisture_std_mm, 2),
+        "satellite_available": state.satellite_available,
+        "updated": state.updated,
+        "soil_water_estimate_mm": round(theta, 2),
+        "uncertainty": round(state.P, 2),
+        "relative_available_water": round(relative_available_water(theta, params), 3),
+        "stress_level": stress_level(theta, params),
+        "kalman_gain": None if state.kalman_gain is None else round(state.kalman_gain, 3),
+        "innovation": None if state.innovation is None else round(state.innovation, 2),
+        "weather_source": state.weather_source or "open-meteo",
+    }
 
 
 @router.get("/farm/{farm_id}/live")
@@ -122,97 +134,38 @@ def get_farm_live_estimate(
     db: Session = Depends(get_db),
 ):
     """
-    Run the EKF over the last N calendar days for a farm using real Open-Meteo
-    weather and Sentinel-2 satellite data (when Copernicus credentials are set).
-    Returns a single scenario shaped identically to the demo endpoint.
+    The farm's saved daily filter history (last N days), brought up to today
+    first. Real Open-Meteo weather, recorded irrigation, and Sentinel-2 data
+    when Copernicus credentials are set. Same shape as the demo endpoint.
     """
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
-    if not farm:
-        raise HTTPException(status_code=404, detail="Farm not found")
-
-    crop_name = farm.crop_name or "tomato"
-    soil_key = (farm.soil_type or "loam").strip().lower().replace(" ", "_")
-    if soil_key not in ("loam", "clay_loam"):
-        soil_key = "loam"
-
+    farm = _own_or_public_farm(db, farm_id)
     try:
-        params = get_crop_params(crop_name, soil_key)
+        params = farm_params(farm)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    field_geometry = _farm_to_geojson(farm)
-
-    today = Date.today()
-    start = today - timedelta(days=days - 1)
-    weather_list = fetch_weather_range(field_geometry, start.isoformat(), today.isoformat())
-
-    ekf = estimator_service.create_filter()
-    history = []
-
-    for i, weather in enumerate(weather_list):
-        day_str = weather["date"]
-
-        result = estimator_service.run_daily_step(
-            ekf=ekf,
-            params=params,
-            field_geometry=field_geometry,
-            date=day_str,
-            weather=weather,
-        )
-
-        theta = result["x_upd"]
-        ndvi_value = result.get("ndvi_mean") or params.default_ndvi
-
-        history.append({
-            "day": i + 1,
-            "date": day_str,
-            "crop": params.crop_name,
-            "display_name": params.display_name,
-            "soil_type": params.soil_type,
-            "rain_mm": round(result["rain_mm"], 2),
-            "ndvi": round(float(ndvi_value), 2),
-            "et0_mm": round(result["et0_mm"], 2),
-            "et0_std_mm": round(result["et0_std_mm"], 2),
-            "irrigation_mm": round(result["irrigation_mm"], 2),
-            "x_pred_mm": round(result["x_pred"], 2),
-            "P_pred": round(result["P_pred"], 2),
-            "measurement_mm": (
-                None if result["measurement_mm"] is None
-                else round(result["measurement_mm"], 2)
-            ),
-            "moisture_std_mm": (
-                None if result.get("moisture_std_mm") is None
-                else round(float(result["moisture_std_mm"]), 2)
-            ),
-            "satellite_available": result["satellite_available"],
-            "updated": result["updated"],
-            "soil_water_estimate_mm": round(theta, 2),
-            "uncertainty": round(result["P_upd"], 2),
-            "relative_available_water": round(relative_available_water(theta, params), 3),
-            "stress_level": stress_level(theta, params),
-            "kalman_gain": (
-                None if result["kalman_gain"] is None
-                else round(result["kalman_gain"], 3)
-            ),
-            "innovation": (
-                None if result["innovation"] is None
-                else round(result["innovation"], 2)
-            ),
-            "weather_source": result.get("weather_source", "open-meteo"),
-        })
+    _bring_up_to_date(db, farm)
+    states = (
+        db.query(FilterState)
+        .filter(FilterState.farm_id == farm.id)
+        .order_by(FilterState.date.desc())
+        .limit(days)
+        .all()
+    )[::-1]
+    history = [_history_row(i, s, params) for i, s in enumerate(states)]
 
     irrigation_trigger_mm = (
         params.theta_fc - params.depletion_fraction_p * (params.theta_fc - params.theta_wp)
     )
-
     return {
-        "farm_id": farm_id,
+        "farm_id": farm.id,
         "farm_name": farm.name,
         "crop": params.crop_name,
         "display_name": params.display_name,
         "soil_type": params.soil_type,
-        "days": days,
-        "auto_irrigate": True,
+        "days": len(history),
+        # Only recorded irrigation enters the model now.
+        "auto_irrigate": False,
         "parameters": {
             "theta_fc_mm": round(params.theta_fc, 2),
             "theta_wp_mm": round(params.theta_wp, 2),
@@ -237,11 +190,18 @@ def get_farm_live_estimate(
 
 @router.get("/{farm_id}")
 def get_live_estimate(farm_id: str, db: Session = Depends(get_db)):
-    """Quick snapshot of the live EKF state for a farm."""
-    farm = db.query(Farm).filter(Farm.id == farm_id).first()
-    if not farm:
-        raise HTTPException(status_code=404, detail="Farm not found")
-    return estimator_service.get_live_estimate(farm_id)
+    """Latest saved filter state for a farm (brought up to today first)."""
+    farm = _own_or_public_farm(db, farm_id)
+    _bring_up_to_date(db, farm)
+    state = latest_state(db, farm.id)
+    if state is None:
+        raise HTTPException(status_code=400, detail="No estimate for this farm (unsupported crop?)")
+    return {
+        "farm_id": farm.id,
+        "date": state.date.isoformat(),
+        "soil_water_estimate_mm": round(float(state.x), 2),
+        "uncertainty": round(float(state.P), 2),
+    }
 
 
 @router.post("/run")
