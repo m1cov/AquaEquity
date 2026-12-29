@@ -101,6 +101,17 @@ export const api = {
       }),
     }),
 
+  // ---------- Irrigation (recorded by the farmer; needs login) ----------
+  recordIrrigation: (data: { farm_id: string; amount_liters: number; date?: string; note?: string }) =>
+    request<IrrigationEventCreated>("/irrigate/", { method: "POST", body: JSON.stringify(data) }),
+  listIrrigation: ({ farmId, days = 30 }: { farmId?: string; days?: number } = {}) => {
+    const params = new URLSearchParams({ days: String(days) });
+    if (farmId) params.set("farm_id", farmId);
+    return request<IrrigationEvent[]>(`/irrigate/?${params.toString()}`);
+  },
+  deleteIrrigation: (eventId: string) =>
+    request<void>(`/irrigate/events/${eventId}`, { method: "DELETE" }),
+
   // ---------- Estimator (EKF) ----------
   getEkfDemo: ({ days = 10, soilType = "loam" }: { days?: number; soilType?: string } = {}) => {
     const params = new URLSearchParams({ days: String(days), soil_type: soilType });
@@ -139,6 +150,24 @@ export const authApi = {
 
   me: () => request<AuthUser>("/auth/me"),
 };
+
+// ---------- Types for irrigation ----------
+export interface IrrigationEvent {
+  id: string;
+  farm_id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  amount_liters: number;
+  amount_mm: number;
+  note: string | null;
+  created_at: string;
+}
+
+export interface IrrigationEventCreated extends IrrigationEvent {
+  used_on_date_liters: number;
+  quota_liters: number;
+  over_quota: boolean;
+}
 
 // ---------- Types for EKF demo ----------
 export interface EkfDayRow {

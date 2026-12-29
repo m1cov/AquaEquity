@@ -6,7 +6,7 @@ names without also updating the frontend.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date as Date, datetime, timedelta
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -81,7 +81,43 @@ class AlertRead(BaseModel):
 
 class IrrigationEventCreate(BaseModel):
     farm_id: str
-    water_amount: float = Field(..., gt=0, description="Liters")
+    amount_liters: float = Field(..., gt=0, le=100_000_000, description="Liters applied")
+    date: Optional[Date] = Field(default=None, description="Day it was applied; default today")
+    note: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("date")
+    @classmethod
+    def _not_in_future(cls, v: Optional[Date]) -> Optional[Date]:
+        # One day of slack: the farmer's "today" can be ahead of the server's (UTC).
+        if v is not None and v > Date.today() + timedelta(days=1):
+            raise ValueError("Irrigation can't be recorded for a future date.")
+        return v
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _blank_note_is_none(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
+
+class IrrigationEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    farm_id: str
+    date: Date
+    amount_liters: float
+    amount_mm: float
+    note: Optional[str] = None
+    created_at: datetime
+
+
+class IrrigationEventCreated(IrrigationEventRead):
+    used_on_date_liters: float
+    quota_liters: float
+    over_quota: bool
 
 
 class RefreshResponse(BaseModel):

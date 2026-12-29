@@ -95,3 +95,36 @@ export function farmPolygon(lat: number, lng: number, sizeHa: number): [number, 
     [lat - dLat, lng - dLng],
   ];
 }
+
+/** Today's date as YYYY-MM-DD in the user's own timezone. */
+export function localDateString(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Newest recorded irrigation date (YYYY-MM-DD) per farm id. */
+export function lastIrrigationByFarm(events: { farm_id: string; date: string }[]): Map<string, string> {
+  const last = new Map<string, string>();
+  for (const e of events) {
+    const prev = last.get(e.farm_id);
+    if (!prev || e.date > prev) last.set(e.farm_id, e.date);
+  }
+  return last;
+}
+
+/**
+ * True when nothing was recorded in the last `days` days (today included).
+ * Without records the soil-water estimate can't know what water was applied.
+ */
+export function needsIrrigationRecord(
+  lastDate: string | null | undefined,
+  today: string = localDateString(),
+  days = 7,
+): boolean {
+  if (!lastDate) return true;
+  const [y, m, d] = today.split("-").map(Number);
+  const cutoff = localDateString(new Date(y, m - 1, d - (days - 1)));
+  return lastDate < cutoff;
+}

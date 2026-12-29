@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMyFarms } from "@/hooks/useFarmData";
+import { useMyIrrigation } from "@/hooks/useIrrigation";
 import { FarmCard } from "@/components/FarmCard";
 import { AddFarmDialog } from "@/components/AddFarmDialog";
 import { AttentionToday } from "@/components/AttentionToday";
@@ -10,13 +11,15 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Droplets, Leaf, Sprout, RefreshCw, User } from "lucide-react";
-import { formatLiters } from "@/lib/irrigation";
+import { formatLiters, lastIrrigationByFarm } from "@/lib/irrigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type { EnrichedFarm } from "@/hooks/useFarmData";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 export default function Dashboard() {
   const { data: farms, isLoading, isFetching } = useMyFarms();
+  const { data: irrigation = [] } = useMyIrrigation(30);
+  const lastIrrigation = useMemo(() => lastIrrigationByFarm(irrigation), [irrigation]);
   const { user } = useAuth();
   const qc = useQueryClient();
   const [details, setDetails] = useState<EnrichedFarm | null>(null);
@@ -99,7 +102,15 @@ export default function Dashboard() {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {farms.map((f) => <FarmCard key={f.id} farm={f} onDetails={setDetails} />)}
+            {farms.map((f) => (
+              <FarmCard
+                key={f.id}
+                farm={f}
+                onDetails={setDetails}
+                canRecordIrrigation
+                lastIrrigationDate={lastIrrigation.get(f.id) ?? null}
+              />
+            ))}
           </div>
         )}
       </div>
