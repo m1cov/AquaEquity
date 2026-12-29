@@ -139,9 +139,11 @@ farms already exist), so you can leave it on while iterating.
 
 ## Sentinel-2 credentials
 
-Already in `backend/.env.example` (matching what was in the original backend
-zip). The data_inputs module accepts both `SENTINEL_*` and `COPERNICUS_*`
-variable names.
+Create your own OAuth client in the Copernicus Data Space dashboard
+(User settings → OAuth clients) and put its ID and secret in `backend/.env`
+as `SENTINEL_CLIENT_ID` and `SENTINEL_CLIENT_SECRET` (`COPERNICUS_*` names also
+work). Never put real values in `backend/.env.example`: it is committed. Without
+credentials the app still runs, using weather data only.
 
 ## Auth
 
