@@ -92,7 +92,8 @@ def test_sentinel_inputs_use_the_setting_not_pixel_spread(monkeypatch):
     import app.services.estimation.data_inputs as di
 
     monkeypatch.setattr(di, "_get_access_token", lambda: "token")
-    fake = {"data": [{"outputs": {"indices": {"bands": {
+    fake = {"data": [{"interval": {"from": "2026-06-01T00:00:00Z", "to": "2026-06-02T00:00:00Z"},
+                      "outputs": {"indices": {"bands": {
         "ndvi": {"stats": {"mean": 0.6, "stDev": 0.05, "sampleCount": 100, "noDataCount": 0}},
         "ndmi": {"stats": {"mean": 0.2, "stDev": 0.001, "sampleCount": 100, "noDataCount": 0}},
     }}}}]}

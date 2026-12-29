@@ -7,6 +7,10 @@ Rules:
 - Only irrigation the farmer recorded is put into the model; the recommendation
   is saved for display but never assumed applied.
 - x and P are saved in the `filter_states` table, so they survive restarts.
+- On each new day the last REWIND_DAYS are calculated again, so satellite images
+  that arrive late and irrigation recorded late are used on their real date.
+- Satellite images come from one request for the whole range and are applied
+  on the day they were taken.
 
 Start of a farm's history:
 - new farm: SPINUP_DAYS of history, starting from the last saved reading (or
@@ -25,6 +29,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db_models import Farm, FarmReading, FilterState, IrrigationEvent
+from app.services.estimation import data_inputs
 from app.services.estimation.estimator_service import estimator_service
 from app.services.estimation.parameters import SoilCropParams, get_crop_params
 from app.services.estimation.state_model import irrigation_control
@@ -35,9 +40,9 @@ MAX_FILL_DAYS = 92
 P_INIT_MM2 = 25.0
 # ±30 mm: after a long gap the soil water could be almost anywhere in the root zone.
 P_RESTART_MM2 = 900.0
-# While filling a long gap, only ask Copernicus about the newest days, so one page
-# load doesn't make dozens of satellite requests. (Step D fetches ranges properly.)
-SATELLITE_LOOKBACK_DAYS = 7
+# Sentinel-2 data can appear a day or more after the pass, and farmers often record
+# irrigation a few days late. These days are calculated again on each new day.
+REWIND_DAYS = 5
 
 
 def today() -> date:
@@ -47,6 +52,10 @@ def today() -> date:
 
 def fetch_weather_range(geometry: dict, start: str, end: str) -> list[dict]:
     return weather_client.fetch_weather_range(geometry, start, end)
+
+
+def fetch_satellite_range(geometry: dict, start: date, end: date, params: SoilCropParams) -> dict:
+    return data_inputs.fetch_satellite_range(geometry, start, end, params)
 
 
 def farm_params(farm: Farm) -> SoilCropParams:
@@ -118,7 +127,16 @@ def _starting_point(
         return until - timedelta(days=SPINUP_DAYS), _initial_soil_water_mm(db, farm, params), P_INIT_MM2
     if (until - last.date).days > MAX_FILL_DAYS:
         return until - timedelta(days=MAX_FILL_DAYS), float(last.x), P_RESTART_MM2
-    return last.date, float(last.x), float(last.P)
+    # Recalculate the last REWIND_DAYS too (late images / late irrigation records).
+    anchor = (
+        db.query(FilterState)
+        .filter(FilterState.farm_id == farm.id, FilterState.date <= last.date - timedelta(days=REWIND_DAYS))
+        .order_by(FilterState.date.desc())
+        .first()
+    )
+    if anchor is None:
+        return last.date, float(last.x), float(last.P)
+    return anchor.date, float(anchor.x), float(anchor.P)
 
 
 def _recorded_irrigation_mm(db: Session, farm_id: str, first: date, last: date) -> dict[date, float]:
@@ -136,6 +154,22 @@ def _recorded_irrigation_mm(db: Session, farm_id: str, first: date, last: date) 
     for day, mm in rows:
         totals[day] += float(mm or 0.0)
     return totals
+
+
+def _last_ndvi(db: Session, farm_id: str, before: date, params: SoilCropParams) -> float:
+    """NDVI from the newest saved satellite image before `before`, else the crop default."""
+    row = (
+        db.query(FilterState.ndvi)
+        .filter(
+            FilterState.farm_id == farm_id,
+            FilterState.date < before,
+            FilterState.satellite_available.is_(True),
+            FilterState.ndvi.isnot(None),
+        )
+        .order_by(FilterState.date.desc())
+        .first()
+    )
+    return float(row[0]) if row else float(params.default_ndvi)
 
 
 def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[FilterState]:
@@ -156,11 +190,20 @@ def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[Fil
     last_known, x0, p0 = start
 
     first = last_known + timedelta(days=1)
+    # Days being recalculated are replaced, so there is still one row per day.
+    db.query(FilterState).filter(
+        FilterState.farm_id == farm.id, FilterState.date >= first
+    ).delete(synchronize_session=False)
+    db.flush()
+
     geometry = farm_geometry(farm)
     weather_by_day = {
         w["date"]: w for w in fetch_weather_range(geometry, first.isoformat(), until.isoformat())
     }
+    images = fetch_satellite_range(geometry, first, until, params)
     irrigation = _recorded_irrigation_mm(db, farm.id, first, until)
+    # NDVI between images: keep the last one seen (crop cover changes slowly).
+    ndvi = _last_ndvi(db, farm.id, first, params)
 
     ekf = estimator_service.create_filter(initial_soil_water_mm=x0)
     ekf.P = np.array([[p0]], dtype=float)
@@ -172,18 +215,26 @@ def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[Fil
         weather = weather_by_day.get(iso) or weather_client._fallback_weather()
         # Same timing as before (decided from yesterday's estimate); step F changes the rule.
         recommended = irrigation_control(float(ekf.x[0]), params)
-        use_satellite = (until - day).days < SATELLITE_LOOKBACK_DAYS
+
+        image = images.get(day)
+        if image is not None:
+            ndvi = image["ndvi_mean"]
+            satellite = {
+                "ndvi": ndvi,
+                "z_meas": image["moisture_mean_mm"],
+                "moisture_std_mm": image.get("moisture_std_mm"),
+            }
+        else:
+            satellite = {"ndvi": ndvi}
 
         result = estimator_service.run_daily_step(
             ekf=ekf,
             params=params,
             weather=weather,
-            field_geometry=geometry if use_satellite else None,
-            date=iso,
+            satellite=satellite,
             auto_irrigate=False,
             explicit_irrigation_mm=irrigation.get(day, 0.0),
         )
-        ndvi = result.get("ndvi_mean")
         new_rows.append(FilterState(
             farm_id=farm.id,
             date=day,
@@ -195,7 +246,7 @@ def advance_farm(db: Session, farm: Farm, until: date | None = None) -> list[Fil
             et0_mm=result["et0_mm"],
             et0_std_mm=result.get("et0_std_mm"),
             irrigation_mm=result["irrigation_mm"],
-            ndvi=float(params.default_ndvi if ndvi is None else ndvi),
+            ndvi=float(ndvi),
             weather_source=result.get("weather_source") or weather.get("weather_source"),
             satellite_available=bool(result["satellite_available"]),
             updated=bool(result["updated"]),
