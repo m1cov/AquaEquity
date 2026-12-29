@@ -16,9 +16,10 @@ should remain stable — only this file needs to change.
 from __future__ import annotations
 
 import uuid
+import datetime as dt
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Numeric, String, Text
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -87,6 +88,11 @@ class Farm(Base):
         back_populates="farm",
         cascade="all, delete-orphan",
     )
+    irrigation_events: Mapped[list["IrrigationEvent"]] = relationship(
+        "IrrigationEvent",
+        back_populates="farm",
+        cascade="all, delete-orphan",
+    )
 
 
 class FarmReading(Base):
@@ -125,3 +131,27 @@ class Alert(Base):
     )
 
     farm: Mapped["Farm | None"] = relationship("Farm", back_populates="alerts")
+
+
+class IrrigationEvent(Base):
+    """Water the farmer really applied (recorded by hand)."""
+
+    __tablename__ = "irrigation_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    farm_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("farms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    date: Mapped[dt.date] = mapped_column(Date, nullable=False, index=True)
+    amount_liters: Mapped[float] = mapped_column(Float, nullable=False)
+    # Depth over the whole farm: liters / area in m² (1 L on 1 m² = 1 mm).
+    amount_mm: Mapped[float] = mapped_column(Float, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+
+    farm: Mapped["Farm"] = relationship("Farm", back_populates="irrigation_events")

@@ -2,10 +2,11 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
-import { Droplets, Leaf, Clock, MapPin, ArrowRight } from "lucide-react";
+import { Droplets, Leaf, Clock, MapPin, ArrowRight, AlertTriangle } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import type { EnrichedFarm } from "@/hooks/useFarmData";
-import { formatLiters } from "@/lib/irrigation";
+import { formatLiters, needsIrrigationRecord } from "@/lib/irrigation";
+import { RecordIrrigationDialog } from "@/components/RecordIrrigationDialog";
 
 const stressBadge: Record<EnrichedFarm["stress"], { label: string; cls: string }> = {
   healthy: { label: "Healthy", cls: "bg-[hsl(var(--healthy)/0.15)] text-[hsl(var(--healthy))] border-transparent" },
@@ -13,7 +14,19 @@ const stressBadge: Record<EnrichedFarm["stress"], { label: string; cls: string }
   stressed: { label: "Stressed", cls: "bg-[hsl(var(--stressed)/0.15)] text-[hsl(var(--stressed))] border-transparent" },
 };
 
-export function FarmCard({ farm, onDetails }: { farm: EnrichedFarm; onDetails?: (f: EnrichedFarm) => void }) {
+export function FarmCard({
+  farm,
+  onDetails,
+  lastIrrigationDate,
+  canRecordIrrigation = false,
+}: {
+  farm: EnrichedFarm;
+  onDetails?: (f: EnrichedFarm) => void;
+  /** Newest recorded irrigation (YYYY-MM-DD), or null if none. */
+  lastIrrigationDate?: string | null;
+  /** Show the "Record irrigation" button and the missing-records note (own farms only). */
+  canRecordIrrigation?: boolean;
+}) {
   const sb = stressBadge[farm.stress];
   const trend = [...farm.history].slice(0, 7).reverse().map((r, i) => ({
     i,
@@ -87,9 +100,23 @@ export function FarmCard({ farm, onDetails }: { farm: EnrichedFarm; onDetails?: 
         </div>
       </div>
 
-      <Button variant="ghost" size="sm" className="self-end -mr-2" onClick={() => onDetails?.(farm)}>
-        Details <ArrowRight className="h-4 w-4" />
-      </Button>
+      {canRecordIrrigation && needsIrrigationRecord(lastIrrigationDate) && (
+        <div role="note" className="rounded-lg border border-[hsl(var(--moderate)/0.4)] bg-[hsl(var(--moderate)/0.1)] p-3 text-xs flex gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[hsl(var(--moderate))]" />
+          <span>
+            No irrigation recorded in the last 7 days
+            {lastIrrigationDate ? ` (last: ${lastIrrigationDate})` : ""}. Record what you applied so the
+            soil-water estimate stays accurate.
+          </span>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2">
+        {canRecordIrrigation ? <RecordIrrigationDialog farmId={farm.id} farmName={farm.name} /> : <span />}
+        <Button variant="ghost" size="sm" className="-mr-2" onClick={() => onDetails?.(farm)}>
+          Details <ArrowRight className="h-4 w-4" />
+        </Button>
+      </div>
     </Card>
   );
 }
