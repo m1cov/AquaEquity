@@ -8,12 +8,15 @@ naming conventions for compatibility:
 """
 from __future__ import annotations
 
+import math
 import os
 
 import requests
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+
+from app.services.estimation.data_inputs import METRES_PER_DEGREE_LAT, PIXEL_SIZE_M
 
 load_dotenv()
 
@@ -116,6 +119,10 @@ function evaluatePixel(s) {
   };
 }"""
 
+    mid_lat = (float(req.bbox["minLat"]) + float(req.bbox["maxLat"])) / 2
+    resy = PIXEL_SIZE_M / METRES_PER_DEGREE_LAT
+    resx = PIXEL_SIZE_M / (METRES_PER_DEGREE_LAT * max(0.1, math.cos(math.radians(mid_lat))))
+
     body = {
         "input": {
             "bounds": {
@@ -137,8 +144,9 @@ function evaluatePixel(s) {
                 "to": f"{req.date_to}T23:59:59Z",
             },
             "aggregationInterval": {"of": "P1D"},
-            "resx": 10,
-            "resy": 10,
+            # CRS84 units are degrees: convert 10 m pixels to degrees at this latitude.
+            "resx": resx,
+            "resy": resy,
             "evalscript": evalscript,
         },
         "calculations": {

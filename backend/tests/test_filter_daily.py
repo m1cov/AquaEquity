@@ -78,6 +78,7 @@ def test_state_is_saved_and_continues_the_next_day(client, db, weather, clock):
     _, farm_id = _setup_farm(client)
     client.post("/farms/refresh")
     day1 = _states(db, farm_id)[-1]
+    day1_x, day1_P = day1.x, day1.P  # the row itself is recalculated on the next day
 
     clock["today"] += timedelta(days=1)
     client.post("/farms/refresh")
@@ -87,8 +88,9 @@ def test_state_is_saved_and_continues_the_next_day(client, db, weather, clock):
     assert len(states) == 15
     day2 = states[-1]
     assert day2.date == clock["today"]
-    assert day2.P_pred > day1.P          # grew from the saved P (no satellite update)
-    assert day2.x_pred < day1.x          # ET0 = 4 mm/day used water
+    assert day2.P_pred > day1_P          # grew from the saved P (no satellite update)
+    assert day2.x_pred < day1_x          # ET0 = 4 mm/day used water
+    assert states[-2].x == pytest.approx(day1_x)  # recalculating day 1 gave the same result
 
 
 def test_missed_days_are_filled_in_with_recorded_irrigation(client, db, weather, clock):

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import time
+import logging
+import math
 from datetime import date as Date
 from datetime import timedelta
 from typing import Any
@@ -19,6 +21,19 @@ TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/
 NDMI_MIN = -0.2
 NDMI_MAX = 0.6
 REQUEST_TIMEOUT_SECONDS = 30
+STATISTICS_TIMEOUT_SECONDS = 60
+
+# Sentinel-2 bands B04/B08 are 10 m; B8A/B11 are 20 m (resampled).
+PIXEL_SIZE_M = 10.0
+METRES_PER_DEGREE_LAT = 111_320.0
+# Coordinates are GeoJSON [lon, lat]; CRS84 is WGS84 in exactly that order.
+# (EPSG:4326 officially means [lat, lon], which some services follow.)
+CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+# A day counts as a usable image only if at least this share of the field's
+# pixels is clear (not cloud, shadow, snow or no-data).
+MIN_CLEAR_FRACTION = 0.5
+
+logger = logging.getLogger(__name__)
 
 _TOKEN_CACHE: dict[str, Any] = {
     "access_token": None,
@@ -140,12 +155,6 @@ def _empty_inputs(weather: dict) -> dict:
     }
 
 
-def _date_range_for_day(value: str) -> tuple[str, str]:
-    day = Date.fromisoformat(value[:10])
-    next_day = day + timedelta(days=1)
-    return f"{day.isoformat()}T00:00:00Z", f"{next_day.isoformat()}T00:00:00Z"
-
-
 def _geometry_from_field(field_geometry: dict) -> dict:
     if field_geometry.get("type") == "Feature" and isinstance(field_geometry.get("geometry"), dict):
         return field_geometry["geometry"]
@@ -191,40 +200,52 @@ def _get_access_token() -> str | None:
     return str(access_token)
 
 
-def _statistics_payload(field_geometry: dict, date: str) -> dict:
-    date_from, date_to = _date_range_for_day(date)
+def _centroid_latitude(field_geometry: dict) -> float:
+    ring = _geometry_from_field(field_geometry)["coordinates"][0]
+    points = ring[:-1] if len(ring) > 1 and ring[0] == ring[-1] else ring
+    return sum(float(p[1]) for p in points) / len(points)
+
+
+def _resolution_degrees(field_geometry: dict, metres: float = PIXEL_SIZE_M) -> tuple[float, float]:
+    """Pixel size in degrees (CRS84 units) that equals `metres` on the ground."""
+    lat = _centroid_latitude(field_geometry)
+    resy = metres / METRES_PER_DEGREE_LAT
+    resx = metres / (METRES_PER_DEGREE_LAT * max(0.1, math.cos(math.radians(lat))))
+    return resx, resy
+
+
+def _day(value) -> Date:
+    return value if isinstance(value, Date) else Date.fromisoformat(str(value)[:10])
+
+
+def _statistics_payload(field_geometry: dict, start_date, end_date=None) -> dict:
+    """Statistical API request: one NDVI/NDMI result per day from start to end (inclusive)."""
+    start = _day(start_date)
+    end = _day(end_date) if end_date is not None else start
+    time_range = {
+        "from": f"{start.isoformat()}T00:00:00Z",
+        "to": f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z",
+    }
+    resx, resy = _resolution_degrees(field_geometry)
     return {
         "input": {
             "bounds": {
                 "geometry": _geometry_from_field(field_geometry),
-                "properties": {
-                    "crs": "http://www.opengis.net/def/crs/EPSG/0/4326",
-                },
+                "properties": {"crs": CRS84},
             },
             "data": [
                 {
                     "type": "sentinel-2-l2a",
-                    "dataFilter": {
-                        "timeRange": {
-                            "from": date_from,
-                            "to": date_to,
-                        },
-                        "mosaickingOrder": "leastCC",
-                    },
+                    "dataFilter": {"timeRange": time_range, "mosaickingOrder": "leastCC"},
                 },
             ],
         },
         "aggregation": {
-            "timeRange": {
-                "from": date_from,
-                "to": date_to,
-            },
-            "aggregationInterval": {
-                "of": "P1D",
-            },
+            "timeRange": time_range,
+            "aggregationInterval": {"of": "P1D"},
             "evalscript": SENTINEL2_EVALSCRIPT,
-            "resx": 10,
-            "resy": 10,
+            "resx": resx,
+            "resy": resy,
         },
     }
 
@@ -242,71 +263,91 @@ def _post_statistics(payload: dict, token: str) -> dict:
         method="POST",
     )
 
-    with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+    with urlopen(request, timeout=STATISTICS_TIMEOUT_SECONDS) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
-def _read_band_stats(response: dict, band_name: str) -> dict | None:
-    intervals = response.get("data") or []
-    if not intervals:
-        return None
-
-    outputs = intervals[0].get("outputs") or {}
+def _band_stats(interval: dict, band_name: str) -> dict | None:
+    outputs = interval.get("outputs") or {}
     indices_output = outputs.get("indices") or outputs.get("default") or {}
-    bands = indices_output.get("bands") or {}
-    band = bands.get(band_name) or {}
+    band = (indices_output.get("bands") or {}).get(band_name) or {}
     stats = band.get("stats")
     if not stats:
         return None
-
     sample_count = int(stats.get("sampleCount") or 0)
     no_data_count = int(stats.get("noDataCount") or 0)
-    valid_pixel_count = max(sample_count - no_data_count, 0)
-
     return {
         "mean": stats.get("mean"),
         "std": stats.get("stDev"),
-        "valid_pixel_count": valid_pixel_count,
+        "sample_count": sample_count,
+        "valid_pixel_count": max(sample_count - no_data_count, 0),
     }
 
 
+def _reading_from_interval(interval: dict, params: Any) -> tuple[Date, dict] | None:
+    """One day's usable image, or None if cloudy / no data."""
+    day_str = ((interval.get("interval") or {}).get("from") or "")[:10]
+    ndvi, ndmi = _band_stats(interval, "ndvi"), _band_stats(interval, "ndmi")
+    if not day_str or not ndvi or not ndmi:
+        return None
+    if ndvi["mean"] is None or ndmi["mean"] is None:
+        return None
+    samples = max(ndvi["sample_count"], ndmi["sample_count"], 1)
+    valid = min(ndvi["valid_pixel_count"], ndmi["valid_pixel_count"])
+    if valid <= 0 or valid / samples < MIN_CLEAR_FRACTION:
+        return None
+    return Date.fromisoformat(day_str), {
+        "ndvi_mean": float(ndvi["mean"]),
+        "ndvi_std": None if ndvi["std"] is None else float(ndvi["std"]),
+        "moisture_mean_mm": moisture_index_to_mm(float(ndmi["mean"]), params),
+        # Spread of NDMI across the field's pixels: kept for display only. It describes
+        # how patchy the field is, not how wrong the reading is, so it is not R.
+        "moisture_std_mm": moisture_index_std_to_mm(ndmi["std"], params),
+        "valid_pixel_count": valid,
+        "clear_fraction": round(valid / samples, 3),
+    }
+
+
+def fetch_satellite_range(field_geometry: dict, start_date, end_date, params: Any) -> dict[Date, dict]:
+    """
+    Usable Sentinel-2 images for a field between two dates (inclusive), keyed by
+    the date each image was taken. One request for the whole range. Returns {}
+    without credentials or when the request fails.
+    """
+    try:
+        token = _get_access_token()
+        if not token:
+            return {}
+        response = _post_statistics(_statistics_payload(field_geometry, start_date, end_date), token)
+    except HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")[:300] if hasattr(exc, "read") else ""
+        logger.warning("Sentinel statistics request failed: HTTP %s %s", exc.code, body)
+        return {}
+    except (URLError, TimeoutError, ValueError, OSError, json.JSONDecodeError) as exc:
+        logger.warning("Sentinel statistics request failed: %s", exc)
+        return {}
+
+    readings: dict[Date, dict] = {}
+    for interval in response.get("data") or []:
+        parsed = _reading_from_interval(interval, params)
+        if parsed is not None:
+            readings[parsed[0]] = parsed[1]
+    return readings
+
+
 def _satellite_inputs(field_geometry: dict, date: str, params: Any) -> dict | None:
-    token = _get_access_token()
-    if not token:
+    """The image taken on exactly this date, if there is a usable one."""
+    reading = fetch_satellite_range(field_geometry, date, date, params).get(_day(date))
+    if reading is None:
         return None
-
-    response = _post_statistics(_statistics_payload(field_geometry, date), token)
-    ndvi_stats = _read_band_stats(response, "ndvi")
-    ndmi_stats = _read_band_stats(response, "ndmi")
-    if not ndvi_stats or not ndmi_stats:
-        return None
-
-    valid_pixel_count = min(
-        int(ndvi_stats["valid_pixel_count"]),
-        int(ndmi_stats["valid_pixel_count"]),
-    )
-    if valid_pixel_count <= 0:
-        return None
-
-    ndvi_mean = ndvi_stats["mean"]
-    ndmi_mean = ndmi_stats["mean"]
-    if ndvi_mean is None or ndmi_mean is None:
-        return None
-
-    moisture_mean_mm = moisture_index_to_mm(float(ndmi_mean), params)
-    # Spread of NDMI across the field's pixels: kept for display only. It describes
-    # how patchy the field is, not how wrong the reading is, so it is not R.
-    moisture_std_mm = moisture_index_std_to_mm(ndmi_stats["std"], params)
-    r_satellite = satellite_r_mm2()
-
     return {
         "satellite_available": True,
-        "ndvi_mean": float(ndvi_mean),
-        "ndvi_std": None if ndvi_stats["std"] is None else float(ndvi_stats["std"]),
-        "moisture_mean_mm": moisture_mean_mm,
-        "moisture_std_mm": moisture_std_mm,
-        "valid_pixel_count": valid_pixel_count,
-        "R_satellite": r_satellite,
+        "ndvi_mean": reading["ndvi_mean"],
+        "ndvi_std": reading["ndvi_std"],
+        "moisture_mean_mm": reading["moisture_mean_mm"],
+        "moisture_std_mm": reading["moisture_std_mm"],
+        "valid_pixel_count": reading["valid_pixel_count"],
+        "R_satellite": satellite_r_mm2(),
     }
 
 
