@@ -1,5 +1,7 @@
 # AquaField
 
+[![CI](https://github.com/popchanovska/AquaEquity-forked/actions/workflows/ci.yml/badge.svg)](https://github.com/popchanovska/AquaEquity-forked/actions/workflows/ci.yml)
+
 Smart irrigation dashboard for North Macedonia. React frontend + FastAPI backend
 with an Extended Kalman Filter for daily soil-water estimation, Sentinel-2 NDVI
 & moisture statistics, and Open-Meteo weather forecasts.
@@ -51,7 +53,18 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 The backend boots with a SQLite dev DB (`aquafield_dev.db`) if `DATABASE_URL`
-is unset and seeds 5 demo farms around Skopje, Tikvesh, Pelagonia and Polog.
+is unset. It starts empty. To add demo data (10 farmers with 27 real fields
+across Pelagonia, Ovče Pole, the Vardar and Skopje valleys, Kumanovo, Kočani and
+Polog), set `SEED_USERS_PASSWORD` in `backend/.env` and run:
+
+```bash
+python -m app.utils.seed_demo_data            # safe to run twice; --reset starts over
+```
+
+The fields are real OpenStreetMap farmland parcels (© OpenStreetMap
+contributors, ODbL), saved in `backend/app/utils/demo_fields.json` by
+`backend/scripts/build_demo_fields.py`. The people are fictional; their emails
+use the reserved `aquafield.example` domain.
 
 For MySQL:
 
@@ -132,18 +145,38 @@ contract the React frontend depends on. If the column names differ, map them
 in the schema layer (e.g. via `Field(alias=...)` in Pydantic, or
 `mapped_column(name="...")` in SQLAlchemy).
 
-The seeding logic in `backend/app/utils/seed.py` is idempotent (no-op if any
-farms already exist), so you can leave it on while iterating.
+The demo data script (`backend/app/utils/seed_demo_data.py`) is idempotent: it
+skips farmers that already exist.
 
 ## Sentinel-2 credentials
 
-Already in `backend/.env.example` (matching what was in the original backend
-zip). The data_inputs module accepts both `SENTINEL_*` and `COPERNICUS_*`
-variable names.
+Create your own OAuth client in the Copernicus Data Space dashboard
+(User settings → OAuth clients) and put its ID and secret in `backend/.env`
+as `SENTINEL_CLIENT_ID` and `SENTINEL_CLIENT_SECRET` (`COPERNICUS_*` names also
+work). Never put real values in `backend/.env.example`: it is committed. Without
+credentials the app still runs, using weather data only.
 
 ## Auth
 
-Removed for now per your request. When you're ready to add it back, the
-natural seam is a FastAPI dependency that returns the current user, plus
-a single `Authorization` header on the frontend's API client wrapper in
-`frontend/src/lib/api.ts`.
+Sign-up and login are handled by the FastAPI backend (they used to go to a
+separate Java service; old Java accounts were not moved, so users sign up again).
+
+- Accounts live in the `users` table. Passwords are stored as bcrypt hashes.
+- `POST /auth/register` and `POST /auth/login` return a JWT login token
+  (valid 7 days). `GET /auth/me` returns the logged-in user.
+- The frontend saves the token in localStorage and sends it as
+  `Authorization: Bearer <token>` from `frontend/src/lib/api.ts`. A `401`
+  answer logs the user out.
+- Login is required for `POST /farms/`, `GET /alerts/` and `POST /alerts/send`.
+  Farm and reading lists stay public so the Overview map works for visitors.
+- Each farm belongs to a user (`farms.user_id`). Existing databases get the
+  column added on startup.
+
+Set these in `backend/.env`:
+
+```env
+JWT_SECRET=            # long random string; if empty, users are logged out on every restart
+SEED_USERS_PASSWORD=   # shared password for the 10 demo farmers; if empty, they can't log in
+```
+
+Backend tests: `pip install -r requirements-dev.txt`, then `python -m pytest` from `backend/`.

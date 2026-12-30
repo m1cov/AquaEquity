@@ -1,4 +1,5 @@
 import type { AlertRow, Farm, FarmReading } from "@/hooks/useFarmData";
+import { clearAuth, loadAuth, type AuthUser } from "@/lib/authStorage";
 
 const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ??
@@ -12,21 +13,37 @@ class ApiError extends Error {
   }
 }
 
+/** Turn FastAPI's `detail` (a string, or a list of validation errors) into one message. */
+function detailToMessage(detail: unknown): string | null {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown };
+    const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
+    if (typeof first.msg === "string") return field ? `${field}: ${first.msg}` : first.msg;
+  }
+  return detail != null ? JSON.stringify(detail) : null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const auth = loadAuth();
   const res = await fetch(url, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(auth ? { Authorization: `Bearer ${auth.token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
+
+  // Token expired or invalid: log out. (A failed login has no token, so it's not affected.)
+  if (res.status === 401 && auth) clearAuth();
 
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {
       const body = await res.json();
-      if (body?.detail) message = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      message = detailToMessage(body?.detail) ?? message;
     } catch {
       // ignore parse errors; fall back to status text
     }
@@ -47,10 +64,10 @@ export const api = {
       { method: "POST" },
     ),
 
+  /** Needs login. The server sets the owner from the token. */
   createFarm: (data: {
     name: string;
     region: string;
-    owner_name: string;
     size_ha: number;
     latitude: number;
     longitude: number;
@@ -84,6 +101,17 @@ export const api = {
       }),
     }),
 
+  // ---------- Irrigation (recorded by the farmer; needs login) ----------
+  recordIrrigation: (data: { farm_id: string; amount_liters: number; date?: string; note?: string }) =>
+    request<IrrigationEventCreated>("/irrigate/", { method: "POST", body: JSON.stringify(data) }),
+  listIrrigation: ({ farmId, days = 30 }: { farmId?: string; days?: number } = {}) => {
+    const params = new URLSearchParams({ days: String(days) });
+    if (farmId) params.set("farm_id", farmId);
+    return request<IrrigationEvent[]>(`/irrigate/?${params.toString()}`);
+  },
+  deleteIrrigation: (eventId: string) =>
+    request<void>(`/irrigate/events/${eventId}`, { method: "DELETE" }),
+
   // ---------- Estimator (EKF) ----------
   getEkfDemo: ({ days = 10, soilType = "loam" }: { days?: number; soilType?: string } = {}) => {
     const params = new URLSearchParams({ days: String(days), soil_type: soilType });
@@ -97,23 +125,49 @@ export const api = {
 
 export { ApiError, API_BASE_URL };
 
-// ---------- Auth (proxied through local FastAPI to avoid CORS) ----------
+// ---------- Auth (FastAPI: users table + JWT login tokens) ----------
+export interface TokenResponse {
+  access_token: string;
+  token_type: "bearer";
+  user: AuthUser;
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
-    request<{ id: number; email: string; username: string; message: string }>(
-      "/auth/login",
-      { method: "POST", body: JSON.stringify({ email, password }) },
-    ),
+    request<TokenResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
 
   register: (data: {
-    fristName: string;
-    lastName: string;
+    first_name: string;
+    last_name: string;
     email: string;
     username: string;
     password: string;
-    phoneNumber: string;
-  }) => request<unknown>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
+    phone_number: string;
+  }) => request<TokenResponse>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
+
+  me: () => request<AuthUser>("/auth/me"),
 };
+
+// ---------- Types for irrigation ----------
+export interface IrrigationEvent {
+  id: string;
+  farm_id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  amount_liters: number;
+  amount_mm: number;
+  note: string | null;
+  created_at: string;
+}
+
+export interface IrrigationEventCreated extends IrrigationEvent {
+  used_on_date_liters: number;
+  quota_liters: number;
+  over_quota: boolean;
+}
 
 // ---------- Types for EKF demo ----------
 export interface EkfDayRow {
@@ -125,7 +179,10 @@ export interface EkfDayRow {
   ndvi: number;
   et0_mm: number;
   et0_std_mm: number;
+  /** Live mode: irrigation the farmer recorded. Demo: the simulated irrigation. */
   irrigation_mm: number;
+  /** Live mode only: what the rule recommended that day (not assumed applied). */
+  recommended_irrigation_mm?: number;
   x_pred_mm: number;
   P_pred: number;
   measurement_mm: number | null;
@@ -144,7 +201,17 @@ export interface EkfDayRow {
   weather_source?: string;
 }
 
+/** How far satellite soil-water values can be trusted (they're not calibrated yet). */
+export interface SatelliteInfo {
+  calibrated: boolean;
+  r_min_mm2: number;
+  std_mm: number;
+  note: string;
+}
+
 export interface EkfScenario {
+  /** Present on responses from the current backend. */
+  satellite?: SatelliteInfo;
   crop: string;
   display_name: string;
   soil_type: string;
@@ -179,6 +246,7 @@ export interface EkfDemoResponse {
   available_crops: EkfCrop[];
   available_soil_types: string[];
   measurement_days: number[];
+  satellite?: SatelliteInfo;
   scenarios: EkfScenario[];
 }
 

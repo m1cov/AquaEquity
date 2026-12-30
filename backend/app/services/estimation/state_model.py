@@ -10,11 +10,21 @@ def kc_from_ndvi(ndvi: float, params: SoilCropParams) -> float:
 
 
 def water_stress_coefficient(theta: float, params: SoilCropParams) -> float:
-    if theta <= params.theta_wp:
+    """
+    FAO-56 water stress coefficient Ks (eq. 84).
+
+    TAW = field capacity - wilting point, Dr = field capacity - theta (depletion),
+    RAW = p * TAW. No stress (Ks = 1) until Dr reaches RAW; then Ks falls linearly
+    to 0 at the wilting point: Ks = (TAW - Dr) / ((1 - p) * TAW).
+    """
+    taw = params.theta_fc - params.theta_wp
+    if taw <= 0 or theta <= params.theta_wp:
         return 0.0
-    if theta >= params.theta_fc:
+    depletion = max(params.theta_fc - theta, 0.0)
+    raw = params.depletion_fraction_p * taw
+    if depletion <= raw:
         return 1.0
-    return (theta - params.theta_wp) / (params.theta_fc - params.theta_wp)
+    return clamp((taw - depletion) / ((1.0 - params.depletion_fraction_p) * taw), 0.0, 1.0)
 
 
 def drainage(theta: float, params: SoilCropParams) -> float:

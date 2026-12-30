@@ -18,3 +18,9 @@ backend/*.log
 .idea/
 .vscode/
 *.iml
+
+# Local change log (not committed)
+changes.md
+CLAUDE.md
+plans/
+.venv

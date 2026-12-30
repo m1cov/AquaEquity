@@ -14,7 +14,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
 from app.routes import alerts, auth, analytics, estimates, farms, irrigation, sentinel, weather
-from app.utils.seed import seed_initial_farms
 
 load_dotenv()
 
@@ -44,7 +43,7 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
-    seed_initial_farms()
+    # No farms are created on startup. Demo data: python -m app.utils.seed_demo_data
 
 
 @app.get("/")

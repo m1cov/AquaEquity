@@ -25,6 +25,10 @@ const signInSchema = z.object({
   password: z.string().min(1, "Password required").max(72),
 });
 
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
 export default function Auth() {
   const { user, signIn } = useAuth();
   const navigate = useNavigate();
@@ -47,10 +51,10 @@ export default function Auth() {
     setBusy(true);
     try {
       const result = await authApi.login(parsed.data.email, parsed.data.password);
-      signIn({ id: result.id, email: result.email, username: result.username });
+      signIn({ token: result.access_token, user: result.user });
       navigate("/dashboard");
-    } catch (e: any) {
-      toast({ title: "Sign in failed", description: e.message ?? "Invalid credentials", variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Sign in failed", description: errorMessage(e, "Invalid credentials"), variant: "destructive" });
     } finally {
       setBusy(false);
     }
@@ -69,21 +73,20 @@ export default function Auth() {
     setErrors({});
     setBusy(true);
     try {
-      await authApi.register({
-        fristName: parsed.data.firstName,
-        lastName: parsed.data.lastName,
+      // Registration returns a login token, so the user is signed in right away.
+      const result = await authApi.register({
+        first_name: parsed.data.firstName,
+        last_name: parsed.data.lastName,
         email: parsed.data.email,
         username: parsed.data.username,
         password: parsed.data.password,
-        phoneNumber: parsed.data.phoneNumber ?? "",
+        phone_number: parsed.data.phoneNumber ?? "",
       });
-      // Auto sign in after registration
-      const result = await authApi.login(parsed.data.email, parsed.data.password);
-      signIn({ id: result.id, email: result.email, username: result.username });
+      signIn({ token: result.access_token, user: result.user });
       toast({ title: "Welcome to AquaField!", description: "Account created." });
       navigate("/dashboard");
-    } catch (e: any) {
-      toast({ title: "Sign up failed", description: e.message ?? "Unknown error", variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Sign up failed", description: errorMessage(e, "Unknown error"), variant: "destructive" });
     } finally {
       setBusy(false);
     }

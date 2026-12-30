@@ -1,0 +1,461 @@
+{
+  "source": "OpenStreetMap landuse=farmland parcels via Overpass API",
+  "license": "Data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "farmers": [
+    {
+      "region": "Pelagonia",
+      "fields": [
+        {
+          "osm_way_id": 1136545525,
+          "size_ha": 21.81,
+          "latitude": 41.196783,
+          "longitude": 21.428944,
+          "near_village": "Noshpal",
+          "top_left_x": 41.197867,
+          "top_left_y": 21.4240489,
+          "top_right_x": 41.1981319,
+          "top_right_y": 21.434125,
+          "bottom_right_x": 41.1956677,
+          "bottom_right_y": 21.4334091,
+          "bottom_left_x": 41.1954665,
+          "bottom_left_y": 21.4241943
+        },
+        {
+          "osm_way_id": 1141626742,
+          "size_ha": 0.6,
+          "latitude": 41.196216,
+          "longitude": 21.409896,
+          "near_village": "Loznani",
+          "top_left_x": 41.1965166,
+          "top_left_y": 21.409204,
+          "top_right_x": 41.1964484,
+          "top_right_y": 21.4105312,
+          "bottom_right_x": 41.1956647,
+          "bottom_right_y": 21.4104943,
+          "bottom_left_x": 41.1962343,
+          "bottom_left_y": 21.4093555
+        },
+        {
+          "osm_way_id": 1141626741,
+          "size_ha": 0.59,
+          "latitude": 41.196716,
+          "longitude": 21.409863,
+          "near_village": "Loznani",
+          "top_left_x": 41.1969757,
+          "top_left_y": 21.409164,
+          "top_right_x": 41.196922,
+          "top_right_y": 21.4105535,
+          "bottom_right_x": 41.1964484,
+          "bottom_right_y": 21.4105312,
+          "bottom_left_x": 41.1965166,
+          "bottom_left_y": 21.409204
+        },
+        {
+          "osm_way_id": 1408212561,
+          "size_ha": 0.47,
+          "latitude": 41.202952,
+          "longitude": 21.44624,
+          "near_village": "Klepach",
+          "top_left_x": 41.2033751,
+          "top_left_y": 21.4458796,
+          "top_right_x": 41.2034858,
+          "top_right_y": 21.4464343,
+          "bottom_right_x": 41.2025216,
+          "bottom_right_y": 21.4465571,
+          "bottom_left_x": 41.2024267,
+          "bottom_left_y": 21.4460901
+        }
+      ]
+    },
+    {
+      "region": "Pelagonia",
+      "fields": [
+        {
+          "osm_way_id": 1133891294,
+          "size_ha": 3.98,
+          "latitude": 41.128762,
+          "longitude": 21.354394,
+          "near_village": "Crnobuki",
+          "top_left_x": 41.129547,
+          "top_left_y": 21.3522288,
+          "top_right_x": 41.1288249,
+          "top_right_y": 21.3568843,
+          "bottom_right_x": 41.1279296,
+          "bottom_right_y": 21.3566414,
+          "bottom_left_x": 41.128747,
+          "bottom_left_y": 21.3518211
+        },
+        {
+          "osm_way_id": 1133891303,
+          "size_ha": 0.54,
+          "latitude": 41.128806,
+          "longitude": 21.350756,
+          "near_village": "Crnobuki",
+          "top_left_x": 41.1295739,
+          "top_left_y": 21.3510227,
+          "top_right_x": 41.1294003,
+          "top_right_y": 21.351396,
+          "bottom_right_x": 41.1279712,
+          "bottom_right_y": 21.3503835,
+          "bottom_left_x": 41.1282783,
+          "bottom_left_y": 21.3502225
+        },
+        {
+          "osm_way_id": 1136555772,
+          "size_ha": 0.48,
+          "latitude": 41.122586,
+          "longitude": 21.358046,
+          "near_village": "Mogila",
+          "top_left_x": 41.1231415,
+          "top_left_y": 21.3578074,
+          "top_right_x": 41.1231696,
+          "top_right_y": 21.3582604,
+          "bottom_right_x": 41.1220167,
+          "bottom_right_y": 21.3582837,
+          "bottom_left_x": 41.1220167,
+          "bottom_left_y": 21.3578307
+        }
+      ]
+    },
+    {
+      "region": "Vardar Valley",
+      "fields": [
+        {
+          "osm_way_id": 1521079571,
+          "size_ha": 5.31,
+          "latitude": 41.22075,
+          "longitude": 22.492007,
+          "near_village": "Prdejci",
+          "top_left_x": 41.2218659,
+          "top_left_y": 22.4907992,
+          "top_right_x": 41.2223006,
+          "top_right_y": 22.4926878,
+          "bottom_right_x": 41.219673,
+          "bottom_right_y": 22.493369,
+          "bottom_left_x": 41.2191606,
+          "bottom_left_y": 22.4911707
+        },
+        {
+          "osm_way_id": 1521079573,
+          "size_ha": 1.85,
+          "latitude": 41.221876,
+          "longitude": 22.494322,
+          "near_village": "Prdejci",
+          "top_left_x": 41.2221027,
+          "top_left_y": 22.4931264,
+          "top_right_x": 41.2225219,
+          "top_right_y": 22.4953453,
+          "bottom_right_x": 41.2216486,
+          "bottom_right_y": 22.495495,
+          "bottom_left_x": 41.2212294,
+          "bottom_left_y": 22.4933225
+        },
+        {
+          "osm_way_id": 1521079557,
+          "size_ha": 0.94,
+          "latitude": 41.21888,
+          "longitude": 22.490006,
+          "near_village": "Prdejci",
+          "top_left_x": 41.2191188,
+          "top_left_y": 22.4892275,
+          "top_right_x": 41.2193645,
+          "top_right_y": 22.4905511,
+          "bottom_right_x": 41.2186469,
+          "bottom_right_y": 22.4907745,
+          "bottom_left_x": 41.2183915,
+          "bottom_left_y": 22.4894725
+        }
+      ]
+    },
+    {
+      "region": "Vardar Valley",
+      "fields": [
+        {
+          "osm_way_id": 1521079503,
+          "size_ha": 3.45,
+          "latitude": 41.20711,
+          "longitude": 22.482318,
+          "near_village": "Prdejci",
+          "top_left_x": 41.2079448,
+          "top_left_y": 22.4805008,
+          "top_right_x": 41.2071578,
+          "top_right_y": 22.4844466,
+          "bottom_right_x": 41.2062901,
+          "bottom_right_y": 22.4841129,
+          "bottom_left_x": 41.207048,
+          "bottom_left_y": 22.4802117
+        },
+        {
+          "osm_way_id": 1521079499,
+          "size_ha": 2.76,
+          "latitude": 41.20626,
+          "longitude": 22.481614,
+          "near_village": "Prdejci",
+          "top_left_x": 41.2070076,
+          "top_left_y": 22.4801939,
+          "top_right_x": 41.2063933,
+          "top_right_y": 22.483344,
+          "bottom_right_x": 41.2055099,
+          "bottom_right_y": 22.4830251,
+          "bottom_left_x": 41.2061287,
+          "bottom_left_y": 22.4798929
+        }
+      ]
+    },
+    {
+      "region": "Ovče Pole",
+      "fields": [
+        {
+          "osm_way_id": 841808103,
+          "size_ha": 17.54,
+          "latitude": 41.906151,
+          "longitude": 21.900119,
+          "near_village": "Sopot",
+          "top_left_x": 41.9051526,
+          "top_left_y": 21.8952966,
+          "top_right_x": 41.9086915,
+          "top_right_y": 21.9033744,
+          "bottom_right_x": 41.9074105,
+          "bottom_right_y": 21.9053403,
+          "bottom_left_x": 41.9033507,
+          "bottom_left_y": 21.8964659
+        },
+        {
+          "osm_way_id": 841808101,
+          "size_ha": 16.78,
+          "latitude": 41.909861,
+          "longitude": 21.89506,
+          "near_village": "Sopot",
+          "top_left_x": 41.909605,
+          "top_left_y": 21.8910442,
+          "top_right_x": 41.9118682,
+          "top_right_y": 21.8964046,
+          "bottom_right_x": 41.9105299,
+          "bottom_right_y": 21.9000245,
+          "bottom_left_x": 41.9074421,
+          "bottom_left_y": 21.8927686
+        },
+        {
+          "osm_way_id": 841053816,
+          "size_ha": 1.26,
+          "latitude": 41.895503,
+          "longitude": 21.917165,
+          "near_village": "Gorobinci",
+          "top_left_x": 41.8963231,
+          "top_left_y": 21.9160989,
+          "top_right_x": 41.8963141,
+          "top_right_y": 21.9167145,
+          "bottom_right_x": 41.8948402,
+          "bottom_right_y": 21.9183179,
+          "bottom_left_x": 41.8945339,
+          "bottom_left_y": 21.9175302
+        }
+      ]
+    },
+    {
+      "region": "Skopje Valley",
+      "fields": [
+        {
+          "osm_way_id": 407707974,
+          "size_ha": 1.74,
+          "latitude": 42.015821,
+          "longitude": 21.576459,
+          "near_village": "Aračinovo",
+          "top_left_x": 42.0167752,
+          "top_left_y": 21.5766035,
+          "top_right_x": 42.0163403,
+          "top_right_y": 21.577438,
+          "bottom_right_x": 42.0148386,
+          "bottom_right_y": 21.576405,
+          "bottom_left_x": 42.01533,
+          "bottom_left_y": 21.5753877
+        },
+        {
+          "osm_way_id": 407556367,
+          "size_ha": 1.34,
+          "latitude": 42.013492,
+          "longitude": 21.568247,
+          "near_village": "Aračinovo",
+          "top_left_x": 42.0131138,
+          "top_left_y": 21.5670895,
+          "top_right_x": 42.0142444,
+          "top_right_y": 21.5686255,
+          "bottom_right_x": 42.0139646,
+          "bottom_right_y": 21.5692065,
+          "bottom_left_x": 42.0126438,
+          "bottom_left_y": 21.5680654
+        },
+        {
+          "osm_way_id": 407554788,
+          "size_ha": 0.66,
+          "latitude": 42.020275,
+          "longitude": 21.565735,
+          "near_village": "Aračinovo",
+          "top_left_x": 42.0208233,
+          "top_left_y": 21.5657427,
+          "top_right_x": 42.0206134,
+          "top_right_y": 21.5663577,
+          "bottom_right_x": 42.0197122,
+          "bottom_right_y": 21.5657574,
+          "bottom_left_x": 42.019953,
+          "bottom_left_y": 21.5650812
+        }
+      ]
+    },
+    {
+      "region": "Skopje Valley",
+      "fields": [
+        {
+          "osm_way_id": 1452987466,
+          "size_ha": 1.2,
+          "latitude": 41.946322,
+          "longitude": 21.5458,
+          "near_village": "Dolno Lisiche",
+          "top_left_x": 41.9472888,
+          "top_left_y": 21.5459718,
+          "top_right_x": 41.9469646,
+          "top_right_y": 21.5467822,
+          "bottom_right_x": 41.9453559,
+          "bottom_right_y": 21.5453938,
+          "bottom_left_x": 41.9456798,
+          "bottom_left_y": 21.5450527
+        },
+        {
+          "osm_way_id": 1452987467,
+          "size_ha": 0.67,
+          "latitude": 41.946004,
+          "longitude": 21.544444,
+          "near_village": "Dolno Lisiche",
+          "top_left_x": 41.9464045,
+          "top_left_y": 21.5440037,
+          "top_right_x": 41.9462197,
+          "top_right_y": 21.5449978,
+          "bottom_right_x": 41.9455155,
+          "bottom_right_y": 21.5450119,
+          "bottom_left_x": 41.9458747,
+          "bottom_left_y": 21.543763
+        }
+      ]
+    },
+    {
+      "region": "Kumanovo Region",
+      "fields": [
+        {
+          "osm_way_id": 879031646,
+          "size_ha": 1.88,
+          "latitude": 42.235279,
+          "longitude": 21.694011,
+          "near_village": "Voinovikj",
+          "top_left_x": 42.2358722,
+          "top_left_y": 21.6929257,
+          "top_right_x": 42.2359593,
+          "top_right_y": 21.6934867,
+          "bottom_right_x": 42.2350789,
+          "bottom_right_y": 21.6955394,
+          "bottom_left_x": 42.2342056,
+          "bottom_left_y": 21.6940924
+        },
+        {
+          "osm_way_id": 436149622,
+          "size_ha": 1.76,
+          "latitude": 42.21953,
+          "longitude": 21.71512,
+          "near_village": "Tabanovce",
+          "top_left_x": 42.2204637,
+          "top_left_y": 21.714989,
+          "top_right_x": 42.2207565,
+          "top_right_y": 21.7155797,
+          "bottom_right_x": 42.2181774,
+          "bottom_right_y": 21.7155303,
+          "bottom_left_x": 42.2187233,
+          "bottom_left_y": 21.7143803
+        }
+      ]
+    },
+    {
+      "region": "Bregalnica Region",
+      "fields": [
+        {
+          "osm_way_id": 1514948277,
+          "size_ha": 0.55,
+          "latitude": 41.885031,
+          "longitude": 22.601127,
+          "near_village": "Dragobrashte",
+          "top_left_x": 41.8854944,
+          "top_left_y": 22.6008507,
+          "top_right_x": 41.8855578,
+          "top_right_y": 22.6014828,
+          "bottom_right_x": 41.8847126,
+          "bottom_right_y": 22.6013848,
+          "bottom_left_x": 41.8843611,
+          "bottom_left_y": 22.6007888
+        },
+        {
+          "osm_way_id": 1514948279,
+          "size_ha": 0.52,
+          "latitude": 41.885302,
+          "longitude": 22.601969,
+          "near_village": "Dragobrashte",
+          "top_left_x": 41.8855578,
+          "top_left_y": 22.6014828,
+          "top_right_x": 41.8855885,
+          "top_right_y": 22.6025148,
+          "bottom_right_x": 41.8850929,
+          "bottom_right_y": 22.6024632,
+          "bottom_left_x": 41.8849696,
+          "bottom_left_y": 22.6014146
+        },
+        {
+          "osm_way_id": 1514948288,
+          "size_ha": 0.47,
+          "latitude": 41.884885,
+          "longitude": 22.607868,
+          "near_village": "Dragobrashte",
+          "top_left_x": 41.8848147,
+          "top_left_y": 22.6072769,
+          "top_right_x": 41.8853602,
+          "top_right_y": 22.6081206,
+          "bottom_right_x": 41.8848438,
+          "bottom_right_y": 22.6085119,
+          "bottom_left_x": 41.8845194,
+          "bottom_left_y": 22.6075619
+        }
+      ]
+    },
+    {
+      "region": "Polog",
+      "fields": [
+        {
+          "osm_way_id": 454817251,
+          "size_ha": 2.99,
+          "latitude": 41.985075,
+          "longitude": 21.013028,
+          "near_village": "Falishe",
+          "top_left_x": 41.986084,
+          "top_left_y": 21.0122751,
+          "top_right_x": 41.9852159,
+          "top_right_y": 21.0144818,
+          "bottom_right_x": 41.9841142,
+          "bottom_right_y": 21.0138952,
+          "bottom_left_x": 41.9848877,
+          "bottom_left_y": 21.0114597
+        },
+        {
+          "osm_way_id": 452844510,
+          "size_ha": 0.82,
+          "latitude": 41.988792,
+          "longitude": 21.036747,
+          "near_village": "Sarakjino",
+          "top_left_x": 41.9893775,
+          "top_left_y": 21.0358715,
+          "top_right_x": 41.9889812,
+          "top_right_y": 21.0371563,
+          "bottom_right_x": 41.9881997,
+          "bottom_right_y": 21.0377357,
+          "bottom_left_x": 41.9886092,
+          "bottom_left_y": 21.0362249
+        }
+      ]
+    }
+  ]
+}

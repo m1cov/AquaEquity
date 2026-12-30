@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
 import {
   recommendedLiters,
   recommendedWindow,
@@ -9,8 +11,11 @@ import {
 
 export interface Farm {
   id: string;
+  /** Owner's user id (null only for very old rows). */
+  user_id: string | null;
   name: string;
   region: string;
+  /** Display label only; ownership is `user_id`. */
   owner_name: string;
   size_ha: number;
   latitude: number;
@@ -126,4 +131,15 @@ export function useAlerts() {
     refetchInterval: REFRESH_MS,
     queryFn: () => api.listAlerts(),
   });
+}
+
+/** Farms owned by the logged-in user (empty when logged out). */
+export function useMyFarms() {
+  const query = useFarms();
+  const { user } = useAuth();
+  const myFarms = useMemo(
+    () => (user ? (query.data ?? []).filter((f) => f.user_id === user.id) : []),
+    [query.data, user],
+  );
+  return { ...query, data: myFarms };
 }
